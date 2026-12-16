@@ -1,6 +1,7 @@
 import { art, prop, animal, vehicle, house, tree, COLORS } from "./art.js";
 import { t } from "../i18n.js";
 import { save } from "../state.js";
+import { buildingPlatform } from "./collections.js";
 
 const group = (content, x, y, scale = 1, attrs = "") =>
   `<g transform="translate(${x} ${y}) scale(${scale})" ${attrs}>${content}</g>`;
@@ -15,7 +16,7 @@ const button = (content, x, y, attrs, scale = 1) =>
   );
 export const EXTRA_ACTIVITIES = [
   "rotate",
-  "pattern",
+  "bells",
   "trace",
   "fill",
   "turn",
@@ -25,16 +26,58 @@ export const EXTRA_ACTIVITIES = [
 ];
 export function stageScenery(mission) {
   const scene = mission.scene;
-  if (scene === "building")
+  if (scene === "sand")
     return (
-      '<rect x="235" y="335" width="430" height="28" rx="8" fill="#bbac8b"/>' +
-      group(vehicle("crane"), 170, 260, 1.1)
+      '<rect x="260" y="210" width="380" height="180" rx="35" fill="#e0c991" stroke="#bba079" stroke-width="13"/>' +
+      ["shell", "star", "car"]
+        .map((kind, i) => group(art(kind), 350 + i * 100, 300, 0.65))
+        .join("")
     );
+  if (scene === "gate")
+    return (
+      '<path d="M250 200V365M650 200V365M250 225H650M250 340H650M290 225V340M370 225V340M450 225V340M530 225V340M610 225V340" fill="none" stroke="#b7a07b" stroke-width="11"/>' +
+      group(animal("dog"), 710, 300, 1.25)
+    );
+  if (scene === "grill")
+    return (
+      '<rect x="270" y="220" width="350" height="110" rx="30" fill="#81988b"/><path d="M290 245H600M290 268H600M290 291H600" stroke="#526d63" stroke-width="8"/><path d="M310 330v65m270-65v65" stroke="#71897a" stroke-width="12"/>' +
+      group(animal("bear"), 720, 300, 1.1)
+    );
+  if (scene === "swings")
+    return (
+      '<path d="M240 370V150H660V370" fill="none" stroke="#b49a72" stroke-width="13"/>' +
+      [300, 400, 500, 600]
+        .map(
+          (x) =>
+            `<path d="M${x - 25} 150V305M${x + 25} 150V305" stroke="#9f9274" stroke-width="4"/>`,
+        )
+        .join("")
+    );
+  if (scene === "seesaw")
+    return '<path d="M400 385 450 305 500 385Z" fill="#bba274"/><path d="M290 305H610" stroke="#d9c8a2" stroke-width="5" stroke-dasharray="8 9"/>';
+  if (scene === "cargo")
+    return '<path d="M220 315H680L625 385H275Z" fill="#669fbd"/><path d="M245 330H655" stroke="#f6e8c4" stroke-width="9"/><path d="M675 315V220H740V350" fill="#f5e5c4"/><rect x="690" y="235" width="35" height="30" rx="4" fill="#a5c7cf"/>';
+  if (scene === "lighthouse")
+    return '<path d="M370 370 395 140H505L530 370Z" fill="#f3e2c2" stroke="#c9b18a" stroke-width="5"/><path d="M389 185H511M381 260H519M373 335H527" stroke="#dc9d84" stroke-width="22"/><rect x="385" y="100" width="130" height="50" rx="8" fill="#9fbdbe"/><path d="M370 100 450 55 530 100Z" fill="#aa8e78"/>';
+  if (scene === "coats")
+    return [300, 400, 500, 600]
+      .map(
+        (x, i) =>
+          group(animal(["cat", "dog", "bunny", "bear"][i]), x, 300, 1.1) +
+          `<path d="M${x - 28} 314V348H${x + 28}V314" fill="#a8bfae"/>`,
+      )
+      .join("");
+  if (scene === "cart")
+    return '<path d="M235 315H665V255M235 255V315" stroke="#a68d6b" stroke-width="10" fill="#d4bb91"/><path d="M665 305H725" stroke="#a68d6b" stroke-width="8"/><g fill="#526c60"><circle cx="290" cy="337" r="22"/><circle cx="610" cy="337" r="22"/></g>';
+  if (scene === "eggs")
+    return '<rect x="220" y="240" width="460" height="110" rx="24" fill="#d9c7a1" stroke="#b3a17d" stroke-width="5"/>';
+  if (scene === "building")
+    return buildingPlatform() + group(vehicle("crane"), 245, 290, 1.7);
   if (scene === "shell") return group(art("crab"), 530, 320, 1.8);
   if (scene === "footprints")
     return [240, 380, 520, 660]
-      .map((x, index) =>
-        group(prop("boot", COLORS[index]), x, 270, 0.8, 'opacity=".18"'),
+      .map((x) =>
+        group(prop("boot", "#78947f"), x, 270, 0.8, 'opacity=".18"'),
       )
       .join("");
   if (scene === "drain")
@@ -60,7 +103,7 @@ export function stageScenery(mission) {
     );
   if (scene === "nest")
     return (
-      group(prop("picnic"), 450, 325, 2.5) +
+      group(prop("nest"), 450, 325, 2.1) +
       (mission.id === "hatching-egg" && mission.stepIndex > 0
         ? group(prop("egg"), 450, 245, 1.5)
         : "")
@@ -111,32 +154,53 @@ export function stageScenery(mission) {
     );
   if (scene === "bicycle") return group(vehicle("bicycle"), 450, 275, 2.3);
   if (scene === "roundabout")
-    return '<ellipse cx="450" cy="325" rx="235" ry="58" fill="#b1bf9e"/><ellipse cx="450" cy="306" rx="224" ry="54" fill="#e5d39e"/><path d="M450 300V190" stroke="#8ba58a" stroke-width="10"/>';
+    return (
+      '<ellipse cx="450" cy="325" rx="235" ry="58" fill="#b1bf9e"/><ellipse cx="450" cy="306" rx="224" ry="54" fill="#e5d39e"/><path d="M450 300V190" stroke="#8ba58a" stroke-width="10"/>' +
+      (mission.passengers || [])
+        .map((kind, i) => group(animal(kind), 265 + i * 125, 312, 0.75))
+        .join("")
+    );
   if (scene === "drawbridge")
     return '<path d="M150 339H750" stroke="#a0cbd0" stroke-width="70"/><path d="M180 315H390L450 175M510 315H720" fill="none" stroke="#b79c74" stroke-width="19"/>';
   if (scene === "tunnel")
     return '<path d="M180 360V244Q450 25 720 244V360" fill="#9da99d" stroke="#bac5b6" stroke-width="28"/>';
   if (scene === "table")
-    return '<rect x="210" y="275" width="480" height="53" rx="17" fill="#c5a67d"/><path d="M260 325v80m380-80v80" stroke="#af946f" stroke-width="18"/>';
+    return (
+      '<rect x="210" y="275" width="480" height="53" rx="17" fill="#c5a67d"/><path d="M260 325v80m380-80v80" stroke="#af946f" stroke-width="18"/>' +
+      (mission.stepIndex > 0
+        ? mission.previousPieces
+            .map(({ kind, color }, i) =>
+              group(
+                prop(kind, color),
+                300 + i * 100,
+                285,
+                0.7,
+              ),
+            )
+            .join("")
+        : "")
+    );
   if (scene === "icecream")
     return (
       '<path d="M380 260H520L450 395Z" fill="#d7ae73" stroke="#b89767" stroke-width="4"/>' +
       (mission.stepIndex > 0
-        ? [310, 250, 190]
-            .map((y, i) => group(prop("scoop", COLORS[i]), 450, y, 0.85))
+        ? mission.previousPieces
+            .map(({ kind, color }, i) => group(prop(kind, color), 450, 310 - i * 60, 0.85))
             .join("")
         : "")
     );
   if (scene === "present")
     return group(prop("parcel", "#d6b184"), 450, 290, 2.2);
   if (scene === "photo")
-    return [300, 400, 500, 600]
-      .map((x, i) =>
-        group(animal(["cat", "dog", "bunny", "bear"][i]), x, 295, 1),
-      )
+    return (mission.passengers || [])
+      .map((kind, i) => group(animal(kind), 270 + i * 120, 295, 0.9))
       .join("");
   if (scene === "teeth") return group(animal("crocodile"), 450, 265, 2.6);
-  if (scene === "tail") return group(animal("pony"), 450, 270, 2.5);
+  if (scene === "tail")
+    return (
+      group(animal("pony"), 450, 270, 2.5) +
+      '<path d="M520 300Q610 245 585 365" stroke="#96765c" stroke-width="18" fill="none" stroke-linecap="round"/>'
+    );
   if (scene === "sun")
     return '<circle cx="450" cy="245" r="95" fill="#efd17b"/>';
   if (scene === "friends" || scene === "fields")
@@ -153,11 +217,65 @@ export function stageScenery(mission) {
       )
       .join("");
   if (scene === "kite") return group(prop("kite"), 450, 250, 2.2);
-  if (scene === "rainbow") return group(prop("rainbow"), 450, 270, 4);
+  if (scene === "rainbow")
+    return group(
+      prop("rainbow"),
+      450,
+      270,
+      4,
+      mission.activity === "build" ? 'opacity=".15"' : "",
+    );
   return null;
 }
-const pointsFor = (mission) =>
-  mission.scene === "sky"
+export function distanceToSegment(point, start, end) {
+  const dx = end.x - start.x,
+    dy = end.y - start.y,
+    length = dx * dx + dy * dy;
+  const t = length
+    ? Math.max(
+        0,
+        Math.min(
+          1,
+          ((point.x - start.x) * dx + (point.y - start.y) * dy) / length,
+        ),
+      )
+    : 0;
+  return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy);
+}
+const pointsFor = (mission) => {
+  if (mission.scene === "slide")
+    return [
+      [255, 180],
+      [365, 190],
+      [425, 275],
+      [535, 330],
+      [650, 350],
+    ];
+  if (mission.scene === "tail")
+    return [
+      [530, 295],
+      [560, 280],
+      [590, 292],
+      [595, 330],
+      [585, 365],
+    ];
+  if (["road", "path", "garden"].includes(mission.scene))
+    return [
+      [220, 310],
+      [335, 310],
+      [450, 310],
+      [565, 310],
+      [685, 310],
+    ];
+  if (mission.scene === "charging")
+    return [
+      [285, 300],
+      [350, 340],
+      [420, 350],
+      [475, 330],
+      [520, 300],
+    ];
+  return mission.scene === "sky"
     ? [
         [230, 390],
         [335, 320],
@@ -172,6 +290,7 @@ const pointsFor = (mission) =>
         [565, 230],
         [685, 305],
       ];
+};
 export function renderExtra(mission, solved, details) {
   const count = mission.count,
     base = stageScenery(mission) || "",
@@ -195,29 +314,13 @@ export function renderExtra(mission, solved, details) {
         })
         .join("")
     );
-  if (mission.activity === "pattern")
-    return (
-      base +
-      `<g transform="translate(450 145)">${mission.pattern.map((value, i) => group(`<rect x="-32" y="-35" width="64" height="68" rx="17" fill="${solved(i) ? "#d9e8c6" : "#fff9e8"}" stroke="${COLORS[value]}" stroke-width="4"/>${prop("bell", COLORS[value])}`, (i - (count - 1) / 2) * 90, 0, 0.7, `data-pattern-hint="${value}"`)).join("")}</g>` +
-      [270, 450, 630]
-        .map((x, i) =>
-          button(
-            `<circle r="76" fill="#fffae9"/>${prop("bell", COLORS[i])}`,
-            x,
-            325,
-            `data-pattern="${i}" aria-label="${t("tapObject", { number: i + 1 })}" class="pattern-bell"`,
-            1.1,
-          ),
-        )
-        .join("") +
+  if (mission.activity === "bells")
+    return base + positions.map(([x, y], i) =>
       button(
-        `<circle r="35" fill="#fff7df"/>${prop("music", "#9bb387")}`,
-        760,
-        135,
-        `data-repeat aria-label="${t("repeatPattern")}"`,
-        0.6,
-      )
-    );
+        `<circle r="76" fill="${solved(i) ? "#d9e8c6" : "#fffae9"}"/>${prop("bell", COLORS[i])}${solved(i) ? group(prop("star"), 46, -44, 0.35) : ""}`,
+        x, y, `data-bell="${i}" aria-label="${t("ringBell", { number: i + 1 })}" class="mission-bell${solved(i) ? " activity-done" : ""}"`, 1.1,
+      ),
+    ).join("");
   if (mission.activity === "trace") {
     const points = pointsFor(mission);
     return (
@@ -236,8 +339,8 @@ export function renderExtra(mission, solved, details) {
         .join("") +
       group(
         art(mission.prop),
-        points[Math.min(mission.localSolved, 4)][0],
-        points[Math.min(mission.localSolved, 4)][1] - 35,
+        points[mission.lastAction ?? 0][0],
+        points[mission.lastAction ?? 0][1] - 35,
         0.55,
         'data-trace-tool pointer-events="none"',
       )
@@ -249,7 +352,7 @@ export function renderExtra(mission, solved, details) {
       positions
         .map(([x, y], i) =>
           button(
-            `<rect x="-51" y="-106" width="102" height="178" rx="17" fill="#fffdf2" fill-opacity=".75" stroke="#95b6a1" stroke-width="5"/><rect data-liquid="${i}" x="-44" y="${63 - (solved(i) ? 1 : Math.min(1, details[i] || 0)) * 150}" width="88" height="${(solved(i) ? 1 : Math.min(1, details[i] || 0)) * 150}" rx="10" fill="${mission.prop === "milk" ? "#f4ecd5" : "#97c9d4"}"/><path d="M-55-85H55" stroke="#dba469" stroke-width="4" stroke-dasharray="8 6"/>${group(prop(solved(i) ? "star" : "water"), 0, 105, 0.5)}`,
+            `<rect x="-51" y="-106" width="102" height="178" rx="17" fill="#fffdf2" fill-opacity=".75" stroke="#95b6a1" stroke-width="5"/><rect data-liquid="${i}" x="-44" y="${63 - (solved(i) ? 1 : Math.min(1, details[i] || 0)) * 150}" width="88" height="${(solved(i) ? 1 : Math.min(1, details[i] || 0)) * 150}" rx="10" fill="${mission.prop === "milk" ? "#f4ecd5" : mission.prop === "cement" ? "#b2bab1" : "#97c9d4"}"/><path d="M-55-85H55" stroke="#dba469" stroke-width="4" stroke-dasharray="8 6"/>${group(prop(solved(i) ? "star" : "water"), 0, 105, 0.5)}`,
             x,
             y,
             `data-fill="${i}" aria-label="${t("fillContainer", { number: i + 1 })}" class="fill-container ${solved(i) ? "activity-done" : ""}"`,
@@ -291,32 +394,12 @@ export function renderExtra(mission, solved, details) {
       group(animal(mission.character), 165, 365, 1.1)
     );
   if (mission.activity === "choose") {
-    const correct = mission.variantSeed % 3,
-      alternatives =
-        mission.prop === "bow"
-          ? ["bow", "key", "star"]
-          : ["shell", "ball", "triangle"];
-    const kinds = [...alternatives];
-    [kinds[0], kinds[correct]] = [kinds[correct], kinds[0]];
-    return (
-      base +
-      group(
-        `<circle r="90" fill="#fff9e9"/>${prop(mission.prop, "#bac7b0")}`,
-        450,
-        160,
-        1,
-      ) +
-      [270, 450, 630]
-        .map((x, i) =>
-          button(
-            `<circle r="76" fill="#fffaf0"/>${prop(kinds[i], COLORS[i])}`,
-            x,
-            350,
-            `data-choice="${i}" aria-label="${t("chooseShape", { number: i + 1 })}"`,
-          ),
-        )
-        .join("")
-    );
+    return base + [270, 450, 630].map((x, i) =>
+      button(
+        `<circle r="76" fill="#fffaf0"/>${prop(mission.prop, COLORS[i])}`,
+        x, 385, `data-choice="${i}" aria-label="${t("chooseItem", { number: i + 1 })}"`,
+      ),
+    ).join("");
   }
   if (mission.activity === "tap") {
     const single = mission.scene === "egg";
@@ -350,8 +433,9 @@ export function bindExtra({
   let pointer = null,
     interval = null,
     previousAngle = null,
+    previousPoint = null,
     dragged = false;
-  const timers = [];
+  const bellTimers = [];
   const key = mission.activity + "-" + mission.offset;
   const details = (run.details[key] ||= []);
   const onKey = (node, callback) =>
@@ -376,75 +460,51 @@ export function bindExtra({
     activate("[data-rotate]", (node) => {
       const index = +node.dataset.rotate;
       if (solved(index)) return;
-      details[index] =
-        ((details[index] ?? ((index + (mission.variantSeed % 3)) % 3) + 1) +
-          1) %
-        4;
-      node
-        .querySelector("[data-rotor]")
-        .setAttribute("transform", `rotate(${details[index] * 90})`);
-      sound("select");
-      if (details[index] === 0) {
-        node.classList.add("activity-done");
-        mark(index);
-      } else save();
+      node.querySelector("[data-rotor]").setAttribute("transform", "rotate(0)");
+      node.classList.add("activity-done");
+      mark(index);
     });
-  if (mission.activity === "pattern") {
-    const bells = [...svg.querySelectorAll("[data-pattern]")];
-    const flash = (index) => {
-      const node = bells[index];
-      node.classList.add("pattern-flash");
+  if (mission.activity === "bells")
+    activate("[data-bell]", (node) => {
+      const index = +node.dataset.bell;
+      clearTimeout(bellTimers[index]);
+      node.classList.add("bell-ringing");
+      bellTimers[index] = setTimeout(() => node.classList.remove("bell-ringing"), 320);
       sound("bell-" + index);
-      timers.push(
-        setTimeout(() => node.classList.remove("pattern-flash"), 320),
-      );
-    };
-    const demonstrate = () => {
-      timers.forEach(clearTimeout);
-      mission.pattern.forEach((value, i) =>
-        timers.push(setTimeout(() => flash(value), i * 530)),
-      );
-    };
-    activate("[data-pattern]", (node) => {
-      const index = next();
-      if (index === undefined) return;
-      if (+node.dataset.pattern === mission.pattern[index]) {
-        flash(+node.dataset.pattern);
-        mark(index);
-      } else {
-        flash(mission.pattern[index]);
-      }
+      if (solved(index)) return;
+      node.classList.add("activity-done");
+      node.querySelector("circle").setAttribute("fill", "#d9e8c6");
+      node.insertAdjacentHTML("beforeend", group(prop("star"), 46, -44, 0.35));
+      mark(index);
     });
-    activate("[data-repeat]", demonstrate);
-    demonstrate();
-  }
   if (mission.activity === "trace") {
     const points = pointsFor(mission),
       tool = svg.querySelector("[data-trace-tool]");
     const visit = (index) => {
-      if (index !== next()) return;
-      svg
-        .querySelector(`[data-trace="${index}"]`)
-        .classList.add("activity-done");
+      if (solved(index) || !isActive()) return;
+      svg.querySelector(`[data-trace="${index}"]`).classList.add("activity-done");
       tool.setAttribute(
         "transform",
         `translate(${points[index][0]} ${points[index][1] - 35}) scale(.55)`,
       );
       mark(index);
     };
+    const sweep = (point) => {
+      points.forEach(([x, y], i) => {
+        if (distanceToSegment({ x, y }, previousPoint || point, point) <= 76) visit(i);
+      });
+      previousPoint = point;
+    };
     activate("[data-trace]", (node) => visit(+node.dataset.trace));
     svg.onpointerdown = (event) => {
       if (pointer !== null || !isActive()) return;
       pointer = event.pointerId;
+      previousPoint = null;
       svg.setPointerCapture(pointer);
+      sweep(position(event));
     };
     svg.onpointermove = (event) => {
-      if (pointer !== event.pointerId || !isActive()) return;
-      const index = next();
-      if (index === undefined) return;
-      const p = position(event),
-        target = points[index];
-      if (Math.hypot(p.x - target[0], p.y - target[1]) < 70) visit(index);
+      if (pointer === event.pointerId && isActive()) sweep(position(event));
     };
   }
   if (mission.activity === "fill") {
@@ -522,16 +582,9 @@ export function bindExtra({
     });
   if (mission.activity === "choose")
     activate("[data-choice]", (node) => {
-      if (+node.dataset.choice === mission.variantSeed % 3) {
-        node.classList.add("activity-done");
-        mark(0);
-      } else {
-        node.classList.add("choice-hint");
-        timers.push(
-          setTimeout(() => node.classList.remove("choice-hint"), 350),
-        );
-        sound("select");
-      }
+      details[0] = +node.dataset.choice;
+      node.classList.add("activity-done");
+      mark(0);
     });
   if (mission.activity === "tap")
     activate("[data-tap]", (node) => {
@@ -572,7 +625,7 @@ export function bindExtra({
   return () => {
     pointer = null;
     clearInterval(interval);
-    timers.forEach(clearTimeout);
+    bellTimers.forEach(clearTimeout);
     document.removeEventListener("visibilitychange", visibility);
   };
 }

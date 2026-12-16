@@ -1,0 +1,38 @@
+# Rescue Town architecture
+
+`index.html` loads `styles.css` and `app.js`. The app coordinates the routine
+checklist, town map, grown-up editor, language and sound preferences, and game
+dialogs. The site runs as static files under the GitHub Pages project path.
+
+| Area | Source |
+| --- | --- |
+| Catalog | `missions.js` combines the original 50 and the 50 in `additional-missions.js`. Steps specify their activity, prop, count, scene, and prompts. `outcome-config.js` supplies outcomes for the original missions. |
+| Language | `i18n.js` supplies shared UI and accessible labels. `mission-translations.js` supplies Swedish mission text. Additional mission steps carry both languages together. |
+| Gameplay | `game/engine.js` renders stages and handles placement, washing, finding, and guiding. `game/activities.js` contains other controls and scene art. `game/collections.js` renders shared delivery destinations and collected items. |
+| Presentation | `game/art.js`, `game/extra-art.js`, and `game/actors.js` supply SVG art. `game/outcomes.js` and `game/parade.js` use the visibility-aware timeline in `game/timeline.js`. |
+| Persistence | `state.js` owns tasks, mission assignment, runs, completion records, and preferences. It validates local storage and detects stale writes. |
+
+## Mission lifecycle
+
+A completed routine task unlocks its assigned rescue. Free play opens a
+separate run using the same game controls. A run starts with a greeting and
+advances through its declared steps. Each step owns a range of action IDs in
+`run.solved`. The engine uses these IDs to restore partial progress and the
+run's variation seed to restore the scene. It saves accepted actions
+immediately. The final accepted action sets the completion credit and outcome
+phase together. The outcome, thank-you, and completion phases can be resumed.
+A routine finale becomes eligible once all linked rescues finish their
+presentations.
+
+Placement saves source-piece identity separately from the destination slot in
+`run.details`. Earlier saves without assignments restore pieces to their
+original slots. Shared destinations track delivered pieces and preserve their
+delivery order for stacked scenes. The two bell missions store distinct bell
+IDs. Their older two-round pattern saves retain up to two actions toward the
+three-bell activity, while completed runs retain their credit and phase. Guide
+stops and trace markers accept individual visits in any order. Saved details
+also capture partial pours and turns where the gesture needs several actions.
+
+Keep stable action IDs when editing steps. If an existing step's action count
+or meaning changes, migrate affected saves in `state.js` and exercise recovery
+through the app in `tests/regression.cjs`.

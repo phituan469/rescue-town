@@ -19,7 +19,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "puppy-gate": [
     "Valpens lilla grind",
-    "Para ihop varje nyckel med låset i samma färg.",
+    "Sätt en nyckel i varje ledigt lås.",
     "Valpen kan komma ut och leka!",
   ],
   "bunny-island": [
@@ -54,7 +54,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "water-tank": [
     "Fyll vattentanken",
-    "Koppla ihop slangändarna med samma färg.",
+    "Koppla en slang till varje ledigt uttag.",
     "Tanken är full. Plask!",
   ],
   "bridge-repair": [
@@ -69,7 +69,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "playground-steps": [
     "Trappsteg till rutschkanan",
-    "Lägg trappstegen på rätt plats.",
+    "Lägg ett trappsteg på varje ledig plats.",
     "Dags att åka rutschkana!",
   ],
   "crane-blocks": [
@@ -119,7 +119,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "parcel-van": [
     "Viktiga paket",
-    "Para ihop paketen med dörrarna i samma färg.",
+    "Lämna ett paket vid varje dörr.",
     "Varje paket har kommit fram!",
   ],
   "railway-clear": [
@@ -169,12 +169,12 @@ export const SWEDISH_MISSIONS = {
   ],
   "boat-crates": [
     "Lasta den lilla båten",
-    "Para ihop lådorna med båtens platser i samma färg.",
+    "Lasta lådorna på båtens lediga platser.",
     "Redo att segla med lasten!",
   ],
   "lighthouse-lights": [
     "Tänd fyren",
-    "Sätt lamporna i hållarna med samma färg.",
+    "Sätt en lampa i varje tom hållare.",
     "Fyren lyser!",
   ],
   "seal-family": [
@@ -214,7 +214,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "windy-hats": [
     "Mössor i blåsten",
-    "Para ihop varje mössa med kappan i samma färg.",
+    "Lägg en mössa vid varje kappa.",
     "Alla har det varmt om huvudet igen!",
   ],
   "puddle-drain": [
@@ -239,7 +239,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "band-instruments": [
     "Stadens lilla orkester",
-    "Ge varje musiker instrumentet i samma färg.",
+    "Ge varje musiker ett instrument.",
     "Lyssna på din glada lilla orkester!",
   ],
   "parade-float": [
@@ -249,7 +249,7 @@ export const SWEDISH_MISSIONS = {
   ],
   "party-invites": [
     "Du är bjuden!",
-    "Para ihop inbjudningarna med husen i samma färg.",
+    "Lämna en inbjudan vid varje hus.",
     "Alla dina vänner kommer!",
   ],
   "town-party": [

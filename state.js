@@ -122,30 +122,49 @@ function load() {
   for (const [id, run] of Object.entries(record(saved.runs))) {
     const mission = missionById(run?.mission);
     if (!validId(id) || !mission || run.taskId !== id) continue;
+    const details = Object.fromEntries(
+      Object.entries(record(run.details))
+        .filter(
+          ([key, value]) =>
+            /^(bells|choose|fill|placement|rotate|turn)-\d+$/.test(key) &&
+            Array.isArray(value),
+        )
+        .map(([key, value]) => [
+          key,
+          value
+            .slice(0, 8)
+            .map((number) =>
+              Number.isFinite(number) ? Math.max(0, Math.min(1440, number)) : 0,
+            ),
+        ]),
+    );
     let solved = [
       ...new Set(
         Array.isArray(run.solved)
-          ? run.solved.filter(
-              (index) =>
-                Number.isInteger(index) && index >= 0 && index < mission.count,
-            )
+          ? run.solved.filter((index) => Number.isInteger(index) && index >= 0)
           : [],
       ),
-    ].sort((a, b) => a - b);
+    ];
+    if (mission.activity === "bells" && !Object.hasOwn(details, "bells-0")) {
+      // Old runs stored successive pattern positions across two rounds.
+      // Credit earlier participation while leaving a bell for an unfinished run.
+      const legacyActions = 7;
+      let prefix = 0;
+      while (prefix < legacyActions && solved.includes(prefix)) prefix++;
+      const credited =
+        prefix === legacyActions ? mission.count : Math.min(mission.count - 1, prefix);
+      solved = Array.from({ length: credited }, (_, index) => index);
+      details["bells-0"] = [];
+    }
+    solved = solved.filter((index) => index < mission.count);
     let offset = 0;
     for (const step of mission.steps) {
-      if (["guide", "trace", "pattern", "turn"].includes(step.activity)) {
-        const local = solved.filter(
-          (index) => index >= offset && index < offset + step.count,
-        );
-        const prefix = local.filter(
-          (index, position) => index === offset + position,
-        );
+      if (step.activity === "turn") {
+        let firstMissing = offset;
+        while (firstMissing < offset + step.count && solved.includes(firstMissing))
+          firstMissing++;
         solved = solved.filter(
-          (index) =>
-            index < offset ||
-            index >= offset + step.count ||
-            prefix.includes(index),
+          (index) => index < firstMissing || index >= offset + step.count,
         );
       }
       offset += step.count;
@@ -172,23 +191,7 @@ function load() {
         Number.isInteger(run.variant) && run.variant >= 0
           ? run.variant >>> 0
           : variantFor(id),
-      details: Object.fromEntries(
-        Object.entries(record(run.details))
-          .filter(
-            ([key, value]) =>
-              /^(rotate|fill|turn)-\d+$/.test(key) && Array.isArray(value),
-          )
-          .map(([key, value]) => [
-            key,
-            value
-              .slice(0, 8)
-              .map((number) =>
-                Number.isFinite(number)
-                  ? Math.max(0, Math.min(1440, number))
-                  : 0,
-              ),
-          ]),
-      ),
+      details,
     };
   }
   for (const task of Object.values(result.routines).flat()) {

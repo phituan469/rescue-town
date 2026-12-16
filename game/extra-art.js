@@ -130,9 +130,14 @@ export function extraProp(kind, color = "#e4bd70") {
       return '<path d="M-25-34Q-5-44 0-31Q22-44 32-25Q41-5 24 13L17 40Q6 51 1 20Q-8 51-18 38L-26 13Q-43-12-25-34" fill="#fffaf0" stroke="#c2d8ce" stroke-width="3"/>';
     case "blanket":
     case "curtain":
-    case "paper":
     case "ribbon":
       return `<path d="M-43-34H43V34Q22 24 0 34Q-22 44-43 34Z" fill="${color}"/><path d="M-28-34V31M-9-34V34M11-34V29M30-34V29" stroke="#fff4db" stroke-width="4" opacity=".55"/>`;
+    case "paper":
+      return `<path d="M-43-34H43V34H-43Z" fill="${color}"/><path d="M-43-34 43 34M43-34-43 34" stroke="#fff4db" stroke-width="3"/>`;
+    case "paperboat":
+      return '<path d="M-60 8H60L34 39H-30Z" fill="#e7c36d"/><path d="M-45 8 0-42 43 8Z" fill="#fff3d3"/><path d="M0-42V8L34 39" fill="none" stroke="#c5ab79" stroke-width="3"/>';
+    case "nest":
+      return '<ellipse cy="8" rx="58" ry="19" fill="#a58b67"/><path d="M-58 5Q0 28 58 5L42 35Q0 58-42 35Z" fill="#b89d72"/><path d="M-47 16 27 38M-37 34 43 17M-33 7 40 29M-37 28 19 10" stroke="#e1c796" stroke-width="4" stroke-linecap="round"/>';
     case "bow":
       return `<path d="M0 0Q-56-50-43 6Q-36 37 0 0Q56-50 43 6Q36 37 0 0" fill="${color}"/><circle r="10" fill="#dca16f"/>`;
     case "burr":
@@ -143,8 +148,9 @@ export function extraProp(kind, color = "#e4bd70") {
     case "plug":
       return `<rect x="-25" y="-10" width="50" height="39" rx="10" fill="${color}"/><path d="M-12-10V-32M12-10V-32M0 29V50" stroke="#708f83" stroke-width="7" stroke-linecap="round"/>`;
     case "energy":
-    case "ray":
       return `<path d="M5-46-29 4H-3L-13 46 31-10H8Z" fill="${color}"/>`;
+    case "ray":
+      return `<rect x="-9" y="-43" width="18" height="86" rx="9" fill="${color}"/>`;
     case "shell":
       return `<path d="M-42 14Q-57-27-23-36Q-2-57 17-38Q54-39 44 12L0 39Z" fill="${color}" stroke="#c39b78" stroke-width="3"/><path d="M0 34-27-28M0 34 0-40M0 34 28-27" stroke="#f8e6c6" stroke-width="4"/>`;
     case "bubble":

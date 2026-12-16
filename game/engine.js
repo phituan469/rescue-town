@@ -1,4 +1,4 @@
-import { isVehicle } from "./actors.js";
+import { isVehicle, PASSENGERS } from "./actors.js";
 import {
   art,
   animal,
@@ -15,6 +15,7 @@ import {
   renderExtra,
   bindExtra,
   stageScenery,
+  distanceToSegment,
 } from "./activities.js";
 import {
   outcomeScene,
@@ -23,10 +24,16 @@ import {
   playThanks,
 } from "./outcomes.js";
 import { missionById } from "../missions.js";
+import {
+  collectionLayout,
+  collectedItems,
+  collectionGoal,
+} from "./collections.js";
 import { t, characterName, propName, localizeMission } from "../i18n.js";
 
 const WIDTH = 900,
-  HEIGHT = 550;
+  HEIGHT = 550,
+  TRAY_TOP = 408;
 const escape = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -37,9 +44,16 @@ const escape = (value) =>
   );
 export function createGame({ dialog, run, onExit, sound, narrate }) {
   const story = localizeMission(missionById(run.mission));
+  const presentationStory = () => ({
+    ...story,
+    variantSeed: run.variant || 0,
+    choiceColor: choiceColor(),
+    passengers: passengerOrder(),
+  });
   run.details ||= {};
   let mission,
     count,
+    slotPieces,
     transitioning = false,
     presentation = null;
   const configureStep = () => {
@@ -65,14 +79,25 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       offset,
       variantSeed: ((run.variant || 0) + offset) >>> 0,
     };
-    if (step.pattern)
-      mission.pattern = step.pattern.map(
-        (value) => (value + (mission.variantSeed % 3)) % 3,
-      );
     count = step.count;
-    mission.localSolved = Array.from({ length: count }, (_, i) => i).filter(
-      (i) => run.solved.includes(offset + i),
-    ).length;
+    slotPieces = placementSlots(step, offset);
+    const previous = story.steps[index - 1];
+    if (
+      previous?.scene === step.scene &&
+      ["table", "icecream"].includes(step.scene)
+    ) {
+      const previousOffset = offset - previous.count;
+      const pieces =
+        step.scene === "table"
+          ? placementSlots(previous, previousOffset)
+          : stepProgress(previous, previousOffset);
+      const seed = ((run.variant || 0) + previousOffset) >>> 0;
+      mission.previousPieces = pieces.map((piece) => ({
+        kind: previous.props?.[piece] || previous.prop,
+        color: COLORS[(piece + seed) % COLORS.length],
+      }));
+    }
+    if (previous?.prop === "passenger") mission.passengers = passengerOrder();
   };
   configureStep();
   let selected = null,
@@ -85,7 +110,17 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   const solved = (index) => run.solved.includes(mission.offset + index);
   const localSolved = () =>
     Array.from({ length: count }, (_, index) => index).filter(solved).length;
+  const choiceColor = () => {
+    const step = story.steps.findIndex(({ activity }) => activity === "choose");
+    if (step === -1) return undefined;
+    const offset = story.steps
+      .slice(0, step)
+      .reduce((sum, part) => sum + part.count, 0);
+    const choice = run.details["choose-" + offset]?.[0];
+    return choice === undefined ? undefined : COLORS[choice];
+  };
   const pieceColor = (index) =>
+    (mission.id === "crab-shell" && choiceColor()) ||
     COLORS[(index + mission.variantSeed) % COLORS.length];
   const group = (content, x, y, scale = 1, attributes = "") =>
     `<g transform="translate(${x} ${y}) scale(${scale})" ${attributes}>${content}</g>`;
@@ -125,7 +160,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
               : mission.instruction;
     const scene =
       current === "outcome"
-        ? outcomeScene(story).html
+        ? outcomeScene(presentationStory()).html
         : current === "thanks" || current === "complete"
           ? thanksScene(story)
           : background() +
@@ -133,7 +168,11 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
               ? introScene()
               : EXTRA_ACTIVITIES.includes(mission.activity)
                 ? renderExtra(
-                    { ...mission, localSolved: localSolved() },
+                    {
+                      ...mission,
+                      localSolved: localSolved(),
+                      lastAction: stepProgress(mission, mission.offset).at(-1),
+                    },
                     solved,
                     run.details[mission.activity + "-" + mission.offset] || [],
                   )
@@ -154,7 +193,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
               ? ".finish-game"
               : run.stage === 0
                 ? "[data-hello]"
-                : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide],[data-rotate],[data-pattern],[data-trace],[data-fill],[data-turn],[data-bubble],[data-choice],[data-tap]',
+                : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide],[data-rotate]:not(.activity-done),[data-bell]:not(.activity-done),[data-trace]:not(.activity-done),[data-fill],[data-turn],[data-bubble],[data-choice],[data-tap]',
         )
         ?.focus({ preventScroll: true });
     });
@@ -171,7 +210,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     dialog.querySelector(".finish-game")?.addEventListener("click", exit);
     const svg = dialog.querySelector("#game-svg");
     if (current === "outcome") {
-      presentation = playOutcome(svg, story, () => {
+      presentation = playOutcome(svg, presentationStory(), () => {
         setPresentationPhase(run, "thanks");
         paint();
       });
@@ -247,10 +286,140 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       );
     }
   }
+  function stepProgress(step, offset) {
+    return run.solved
+      .filter((value) => value >= offset && value < offset + step.count)
+      .map((value) => value - offset);
+  }
+  function passengerOrder() {
+    let offset = 0;
+    for (const step of story.steps) {
+      if (step.prop === "passenger") {
+        return placementSlots(step, offset).map((piece, slot) =>
+          step.props?.[piece ?? slot] || PASSENGERS[piece ?? slot],
+        );
+      }
+      offset += step.count;
+    }
+    return undefined;
+  }
+  function placementSlots(step, offset) {
+    const pieces = stepProgress(step, offset);
+    const placements = run.details["placement-" + offset] || [];
+    const slots = Array(step.count).fill(null);
+    const unassigned = [];
+    for (const piece of pieces) {
+      const slot = placements[piece] - 1;
+      if (
+        Number.isInteger(slot) &&
+        slot >= 0 &&
+        slot < step.count &&
+        slots[slot] === null
+      )
+        slots[slot] = piece;
+      else unassigned.push(piece);
+    }
+    // Older saves recorded the piece only and used the same numbered slot.
+    for (const piece of unassigned) {
+      if (slots[piece] === null) slots[piece] = piece;
+      else slots[slots.indexOf(null)] = piece;
+    }
+    return slots;
+  }
+  const isStack = () =>
+    mission.scene === "icecream" && mission.activity === "build";
+  const hasSharedTarget = () =>
+    ["feed", "collect"].includes(mission.activity) ||
+    mission.scene === "rainbow" ||
+    isStack();
+  function dropPositions() {
+    const positions = targetPositions();
+    return hasSharedTarget() ? positions.slice(0, 1) : positions.slice(0, count);
+  }
+  function sharedContents(pieces) {
+    if (mission.activity === "collect") return collectedItems(mission, pieces);
+    if (mission.scene === "rainbow")
+      return pieces
+        .map((piece) => group(placedArt(piece), 450, 270, 0.8))
+        .join("");
+    if (isStack())
+      return pieces
+        .map((piece, layer) => group(pieceArt(piece), 450, 310 - layer * 60, 0.85))
+        .join("");
+    return "";
+  }
   function introScene() {
     return `${group('<ellipse cy="78" rx="115" ry="18" fill="#65896d" opacity=".14"/>', 450, 322)}${group('<rect x="-65" y="-80" width="130" height="145" fill="transparent"/>' + art(mission.character), 450, 295, 2.7, `class="hello-friend" role="button" tabindex="0" aria-label="${t("sayHello")}" data-hello`)}<g class="hello-bubble"><rect x="534" y="139" width="190" height="68" rx="28" fill="#fffaf0"/><path d="M546 197 527 222 579 204" fill="#fffaf0"/><text x="629" y="183" text-anchor="middle" fill="#3c6254" font-family="inherit" font-size="29" font-weight="750">${t("helloHelper")}</text></g><circle class="tap-ripple" cx="450" cy="316" r="121" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/>`;
   }
   function targetPositions() {
+    if (mission.scene === "table")
+      return [300, 400, 500, 600].map((x) => [x, 285]);
+    if (mission.scene === "rainbow") return [[450, 270]];
+    if (mission.scene === "sun")
+      return [
+        [450, 120],
+        [575, 245],
+        [450, 370],
+        [325, 245],
+      ];
+    if (mission.scene === "swings" || mission.scene === "seesaw")
+      return [300, 400, 500, 600].map((x) => [x, 305]);
+    if (mission.scene === "lighthouse")
+      return [180, 230, 280, 330].map((y) => [450, y]);
+    if (mission.scene === "coats")
+      return [300, 400, 500, 600].map((x) => [x, 245]);
+    if (mission.scene === "cart" || mission.scene === "eggs")
+      return Array.from({ length: count }, (_, i) => [
+        count === 1 ? 450 : 285 + (i * 330) / (count - 1),
+        280,
+      ]);
+    if (mission.scene === "bed")
+      return count === 4
+        ? [
+            [370, 245],
+            [450, 310],
+            [535, 300],
+            [530, 245],
+          ]
+        : [
+            [370, 290],
+            [450, 310],
+            [530, 290],
+          ];
+    if (mission.scene === "friends") {
+      const y =
+        mission.prop === "boot"
+          ? 350
+          : mission.prop === "music" || mission.prop === "mitten"
+            ? 315
+            : 225;
+      return [270, 390, 510, 630].map((x) => [x, y]);
+    }
+    if (mission.scene === "roundabout")
+      return [
+        [290, 305],
+        [400, 335],
+        [510, 335],
+        [620, 305],
+      ];
+    if (mission.scene === "footprints")
+      return [240, 380, 520, 660].map((x) => [x, 270]);
+    if (mission.scene === "parking")
+      return [262.5, 397.5, 532.5, 667.5].map((x) => [x, 265]);
+    if (mission.scene === "train")
+      return [
+        [280, 280],
+        [395, 280],
+        [510, 280],
+        [625, 280],
+      ];
+    if (mission.scene === "ramp")
+      return [280, 385, 490, 595].map((x) => [
+        x,
+        337 - ((x - 240) * 117) / 410,
+      ]);
+    if (mission.activity === "collect")
+      return [collectionLayout(mission).drop];
     if (mission.scene === "slide" && mission.prop === "block")
       return [
         [250, 210],
@@ -259,7 +428,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         [250, 330],
       ];
     if (mission.scene === "icecream")
-      return Array.from({ length: count }, (_, i) => [450, 310 - i * 60]);
+      return isStack() ? [[450, 250]] : [[450, 285], [450, 225], [450, 165]];
     if (mission.scene === "roof")
       return Array.from({ length: count }, (_, i) => [
         count === 1 ? 450 : 300 + (i * 300) / (count - 1),
@@ -287,10 +456,10 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         ];
       if (mission.prop === "blade")
         return [
-          [450, 165],
-          [540, 245],
-          [450, 325],
-          [360, 245],
+          [450, 205],
+          [490, 245],
+          [450, 285],
+          [410, 245],
         ];
       if (mission.prop === "bandage")
         return [
@@ -306,19 +475,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         [585, 300],
       ];
     }
-    if (mission.activity === "feed")
-      return [
-        [450, 255],
-        [450, 255],
-        [450, 255],
-      ];
-    if (mission.activity === "collect")
-      return [
-        [450, 300],
-        [450, 300],
-        [450, 300],
-        [450, 300],
-      ];
+    if (mission.activity === "feed") return [[450, 255]];
     if (mission.activity === "decorate")
       return [
         [300, 230],
@@ -347,6 +504,8 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     ]);
   };
   function pieceArt(index) {
+    if (mission.scene === "rainbow")
+      return `<path d="M-46 25A46 46 0 0 1 46 25" fill="none" stroke="${COLORS[index]}" stroke-width="13"/>`;
     if (mission.scene === "slide" && mission.prop === "block")
       return `<rect x="-39" y="-9" width="78" height="18" rx="6" fill="${pieceColor(index)}"/>`;
     if (mission.prop === "ladder")
@@ -354,28 +513,45 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     const kind = mission.props?.[index] || mission.prop;
     const image =
       kind === "passenger"
-        ? animal(["cat", "dog", "bunny", "bear"][index % 4])
+        ? animal(PASSENGERS[index])
         : art(kind, pieceColor(index));
     return mission.sizes
       ? `<g transform="scale(${mission.sizes[index]})">${image}</g>`
       : image;
+  }
+  function placedArt(index, slot = index) {
+    if (mission.scene === "rainbow") {
+      const r = 210 - index * 55;
+      return `<path d="M${-r} 35A${r} ${r} 0 0 1 ${r} 35" fill="none" stroke="${["#e69a80", "#edcc72", "#94bca0"][index]}" stroke-width="45"/>`;
+    }
+    if (mission.scene === "sun")
+      return `<g transform="rotate(${slot * 90})">${pieceArt(index)}</g>`;
+    if (mission.prop === "blade")
+      return `<g transform="rotate(${slot * 90}) scale(1.3)">${pieceArt(index)}</g>`;
+    if (
+      mission.scene === "bed" &&
+      (mission.props?.[index] || mission.prop) === "blanket"
+    )
+      return `<g transform="scale(2.7)">${pieceArt(index)}</g>`;
+    return pieceArt(index);
   }
   function goalArt() {
     const scenery = stageScenery(mission);
     if (scenery !== null) return scenery;
     if (mission.activity === "feed")
       return group(art(mission.character), 450, 260, 2.25);
-    if (mission.activity === "collect")
-      return `${group(prop("picnic", "#d5b579"), 450, 310, 1.9)}${group(art(mission.character), 690, 285, 1.15)}`;
+    if (mission.activity === "collect") return collectionGoal(mission);
     if (["sort", "match"].includes(mission.activity))
-      return targetPositions()
-        .map(([x, y], i) => `${group(houseTarget(pieceColor(i)), x, y, 0.9)}`)
-        .join("");
+      return ["parcel", "letter"].includes(mission.prop)
+        ? targetPositions()
+            .map(([x, y]) => group(houseTarget("#e1bd9d"), x, y, 0.9))
+            .join("")
+        : '<rect x="205" y="205" width="490" height="145" rx="27" fill="#f6eed7" fill-opacity=".55"/>';
     if (mission.activity === "connect")
       return `<rect x="170" y="170" width="560" height="155" rx="30" fill="#e1ddc6" stroke="#b8bea7" stroke-width="4"/>${targetPositions()
-        .map(([x, y], i) =>
+        .map(([x, y]) =>
           group(
-            `<circle r="29" fill="${pieceColor(i)}"/><circle r="15" fill="#5c7768"/>`,
+            '<circle r="29" fill="#a5bdab"/><circle r="15" fill="#5c7768"/>',
             x,
             y,
           ),
@@ -399,41 +575,95 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   function activityScene() {
     if (["wash", "uncover"].includes(mission.activity)) {
       const spots =
-        mission.scene === "slide"
+        mission.scene === "grill"
           ? [
-              [285, 180],
-              [330, 180],
-              [370, 220],
-              [405, 275],
-              [480, 320],
-              [570, 345],
-              [650, 350],
+              [310, 250],
+              [370, 250],
+              [430, 250],
+              [490, 250],
+              [550, 250],
+              [370, 295],
+              [530, 295],
             ]
-          : ["road", "water"].includes(mission.scene)
+          : mission.scene === "teeth"
             ? [
-                [290, 320],
-                [340, 305],
-                [390, 315],
-                [440, 300],
-                [490, 315],
-                [540, 310],
-                [600, 325],
+                [360, 286],
+                [390, 290],
+                [420, 286],
+                [450, 290],
+                [480, 286],
+                [510, 290],
+                [540, 286],
               ]
-            : [
-                [362, 225],
-                [445, 202],
-                [530, 231],
-                [334, 307],
-                [427, 285],
-                [542, 305],
-                [460, 352],
-              ];
+            : mission.scene === "tail"
+              ? [
+                  [530, 295],
+                  [550, 280],
+                  [575, 280],
+                  [590, 295],
+                  [598, 315],
+                  [593, 340],
+                  [585, 360],
+                ]
+              : mission.scene === "burrow"
+                ? [
+                    [380, 290],
+                    [425, 250],
+                    [470, 255],
+                    [515, 290],
+                    [400, 340],
+                    [460, 330],
+                    [520, 340],
+                  ]
+                : mission.scene === "slide"
+                  ? [
+                      [285, 180],
+                      [330, 180],
+                      [370, 220],
+                      [405, 275],
+                      [480, 320],
+                      [570, 345],
+                      [650, 350],
+                    ]
+                  : ["road", "water"].includes(mission.scene)
+                    ? [
+                        [290, 320],
+                        [340, 305],
+                        [390, 315],
+                        [440, 300],
+                        [490, 315],
+                        [540, 310],
+                        [600, 325],
+                      ]
+                    : [
+                        [362, 225],
+                        [445, 202],
+                        [530, 231],
+                        [334, 307],
+                        [427, 285],
+                        [542, 305],
+                        [460, 352],
+                      ];
       const covering = mission.activity === "uncover";
-      const subject = ["slide", "road", "water", "drain"].includes(
-        mission.scene,
-      )
-        ? stageScenery(mission) + group(art(mission.character), 730, 320, 1.1)
-        : group(art(mission.character), 450, 275, 3);
+      const subject =
+        mission.prop === "cloud"
+          ? '<circle cx="450" cy="245" r="100" fill="#f0d27e"/>'
+          : [
+                "slide",
+                "road",
+                "water",
+                "drain",
+                "grill",
+                "burrow",
+                "sand",
+                "teeth",
+                "tail",
+              ].includes(mission.scene)
+            ? stageScenery(mission) +
+              (["grill", "teeth", "tail"].includes(mission.scene)
+                ? ""
+                : group(art(mission.character), 730, 320, 1.1))
+            : group(art(mission.character), 450, 275, 3);
       return `${subject}${spots.map(([x, y], i) => group(covering ? (mission.prop === "brush" ? '<path d="M-30-10q10-20 20 0t20 0t20 0M-25 12q10-20 20 0t20 0" fill="none" stroke="#987f68" stroke-width="7" stroke-linecap="round"/>' : prop(mission.prop, mission.prop === "snow" ? "#f5faff" : ["#abbd80", "#d7b16d", "#cda077"][i % 3])) : `<path d="M-30-12Q-38-35-12-29Q15-48 28-21Q50-6 24 13Q7 38-14 20Q-42 24-30-12Z" fill="${mission.id === "picnic-grill" ? "#9fa7a0" : "#a18565"}"/>`, x, y, 0.9, `class="dirt ${solved(i) ? "cleared" : ""}" data-dirt="${i}"`)).join("")}<g id="scrubber" opacity="0" pointer-events="none">${prop(mission.activity === "wash" ? "sponge" : "brush")}</g>`;
     }
     if (mission.activity === "find") {
@@ -458,20 +688,62 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         .join("");
     }
     if (mission.activity === "guide") return guideScene();
-    const targets = targetPositions();
-    return `${goalArt()}${targets.map(([x, y], i) => (mission.activity === "collect" || mission.activity === "feed" ? (i === 0 ? group('<circle r="76" fill="#fffaf0" fill-opacity=".15" stroke="#fffaf0" stroke-width="4" stroke-dasharray="8 9"/>', x, y, 1, `class="drop-target" data-target="${i}" role="button" tabindex="0" aria-label="${t("deliverHere")}"`) : "") : group(`<circle r="43" fill="${["sort", "match", "connect"].includes(mission.activity) ? pieceColor(i) : "#fff9ed"}" fill-opacity=".45" stroke="${["sort", "match", "connect"].includes(mission.activity) ? pieceColor(i) : "#99b496"}" stroke-width="3" stroke-dasharray="7 7"/>${solved(i) ? pieceArt(i) : mission.activity === "match" ? `<g opacity=".2">${pieceArt(i)}</g>` : ""}`, x, y, 0.8, `class="drop-target ${solved(i) ? "filled" : ""}" data-target="${i}" role="button" tabindex="0" aria-label="${t("placePiece", { number: i + 1 })}"`))).join("")}<rect x="117" y="408" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
+    const shared = hasSharedTarget();
+    const targets = dropPositions().map(([x, y], slot) => {
+      const piece = shared ? null : slotPieces[slot];
+      const filled = piece !== null;
+      const radius = shared ? 76 : 52;
+      return group(
+        `<circle class="target-guide" r="${radius}" fill="#fffaf0" fill-opacity=".3" stroke="#748e76" stroke-width="3" stroke-dasharray="7 7"/>${filled ? placedArt(piece, slot) : ""}`,
+        x,
+        y,
+        shared ? 1 : 0.8,
+        `class="drop-target${filled ? " filled" : ""}" data-target="${slot}"${filled ? ` data-placed-piece="${piece}" aria-disabled="true"` : ""} role="button" tabindex="${filled ? -1 : 0}" aria-label="${shared ? t("deliverHere") : t("placePiece", { number: slot + 1 })}"`,
+      );
+    }).join("");
+    const delivered = shared
+      ? `<g data-collected-items pointer-events="none">${sharedContents(stepProgress(mission, mission.offset))}</g>`
+      : "";
+    return `${goalArt()}${targets}${delivered}<rect x="117" y="${TRAY_TOP}" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
       .map(([x, y], i) =>
         group(
           `<rect x="-58" y="-66" width="116" height="120" rx="20" fill="transparent"/><ellipse cy="30" rx="44" ry="9" fill="#70896d" opacity=".12"/>${pieceArt(i)}`,
           x,
           y,
           0.85,
-          `class="game-piece ${solved(i) ? "placed" : ""}" data-piece="${i}" role="button" tabindex="${solved(i) ? "-1" : "0"}" aria-label="${escape(t("selectPiece", { piece: propName(mission.prop), number: i + 1 }))}"`,
+          `class="game-piece ${solved(i) ? "placed" : ""}" data-piece="${i}" role="button" tabindex="${solved(i) ? "-1" : "0"}" aria-label="${escape(t("selectPiece", { piece: propName(mission.props?.[i] || mission.prop), number: i + 1 }))}"`,
         ),
       )
       .join("")}`;
   }
   function guidePoints() {
+    if (mission.scene === "sky")
+      return [
+        [170, 140],
+        [280, 175],
+        [390, 215],
+        [500, 255],
+        [610, 300],
+        [710, 335],
+      ];
+    if (["pond", "water"].includes(mission.scene))
+      return [
+        [180, 310],
+        [290, 300],
+        [400, 310],
+        [510, 300],
+        [620, 310],
+        [730, 300],
+      ];
+    if (mission.scene === "ramp")
+      return [
+        [200, 350],
+        [290, 323],
+        [380, 297],
+        [470, 271],
+        [560, 246],
+        [650, 220],
+      ];
     return [
       [170, 365],
       [260, 285],
@@ -483,9 +755,9 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   }
   function guideScene() {
     const points = guidePoints(),
-      current = Math.min(localSolved(), guidePoints().length - 1),
-      start = points[current];
-    return `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>${points
+      last = stepProgress(mission, mission.offset).at(-1),
+      start = points[last === undefined ? 0 : last + 1];
+    return `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>${stageScenery(mission) || ""}${points
       .slice(1)
       .map(([x, y], i) =>
         group(
@@ -493,7 +765,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
           x,
           y,
           0.45,
-          `class="guide-checkpoint ${i === localSolved() ? "next" : ""}" data-checkpoint="${i}" role="button" tabindex="0" aria-label="${i === localSolved() ? t("nextStop") : t("stop", { number: i + 1 })}"`,
+          `class="guide-checkpoint ${solved(i) ? "visited" : ""}" data-checkpoint="${i}" role="button" tabindex="${solved(i) ? -1 : 0}" aria-label="${t("stop", { number: i + 1 })}"`,
         ),
       )
       .join(
@@ -604,25 +876,23 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       const checkpoints = svg.querySelectorAll("[data-checkpoint]"),
         mover = svg.querySelector("[data-guide]"),
         points = guidePoints();
+      const move = (x, y) =>
+        mover.setAttribute("transform", `translate(${x} ${y - 15}) scale(1.1)`);
       const visit = (index) => {
-        if (index !== localSolved() || run.done || transitioning) return;
-        const destination = points[index + 1];
-        mover.setAttribute(
-          "transform",
-          `translate(${destination[0]} ${destination[1] - 15}) scale(1.1)`,
-        );
-        checkpoints[index].classList.remove("next");
+        if (index === undefined || solved(index) || run.done || transitioning)
+          return;
         checkpoints[index].classList.add("visited");
-        checkpoints[index + 1]?.classList.add("next");
+        checkpoints[index].setAttribute("tabindex", "-1");
         mark(index);
+        move(...(localSolved() === count ? points.at(-1) : points[index + 1]));
       };
       checkpoints.forEach((element, index) => {
         element.onclick = () => visit(index);
         useKey(element, () => visit(index));
       });
       mover.onpointerdown = (event) => {
-        if (drag || run.done) return;
-        drag = { pointer: event.pointerId };
+        if (drag || run.done || transitioning) return;
+        drag = { pointer: event.pointerId, previous: position(event) };
         svg.setPointerCapture(event.pointerId);
       };
       svg.onpointermove = (event) => {
@@ -633,36 +903,26 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
           transitioning
         )
           return;
-        const p = position(event),
-          next = points[localSolved() + 1];
-        if (!next) return;
-        const last = points[localSolved()];
-        if (
-          distanceToSegment(
-            p,
-            { x: last[0], y: last[1] },
-            { x: next[0], y: next[1] },
-          ) < 65
-        )
-          mover.setAttribute(
-            "transform",
-            `translate(${p.x} ${p.y - 15}) scale(1.1)`,
-          );
-        if (Math.hypot(p.x - next[0], p.y - next[1]) < 61) visit(localSolved());
+        const p = position(event);
+        move(p.x, p.y);
+        points.slice(1).forEach(([x, y], index) => {
+          if (distanceToSegment({ x, y }, drag.previous, p) <= 68) visit(index);
+        });
+        drag.previous = p;
       };
       svg.onpointerup = svg.onpointercancel = (event) => {
         if (!drag || event.pointerId !== drag.pointer) return;
         drag = null;
-        const p = points[Math.min(localSolved(), 5)];
-        mover.setAttribute(
-          "transform",
-          `translate(${p[0]} ${p[1] - 15}) scale(1.1)`,
-        );
+        const last = stepProgress(mission, mission.offset).at(-1);
+        move(...points[localSolved() === count ? count : (last ?? -1) + 1]);
       };
-      useKey(mover, () => visit(localSolved()));
+      useKey(mover, () =>
+        visit([...checkpoints.keys()].find((index) => !solved(index))),
+      );
       return;
     }
-    const targets = targetPositions(),
+    const targets = dropPositions(),
+      shared = hasSharedTarget(),
       origin = sources(),
       pieces = [...svg.querySelectorAll("[data-piece]")];
     function select(index) {
@@ -674,40 +934,45 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       sound("select");
     }
     function place(index, targetIndex) {
-      if (index === null || solved(index)) return;
-      const shared = ["feed", "collect"].includes(mission.activity);
-      if (!shared && index !== targetIndex) {
-        sound("select");
-        return;
-      }
+      if (index === null || solved(index) || run.done || transitioning) return;
+      if (!shared && slotPieces[targetIndex] !== null) return;
       const piece = pieces[index],
-        target = shared ? targets[0] : targets[index];
+        target = targets[targetIndex];
       piece.setAttribute(
         "transform",
         `translate(${target[0]} ${target[1]}) scale(.85)`,
       );
+      piece.classList.remove("selected");
       piece.classList.add("placed");
       piece.setAttribute("tabindex", "-1");
       if (!shared) {
+        slotPieces[targetIndex] = index;
+        // Store one-based slot numbers so a missing array entry stays distinct.
+        run.details["placement-" + mission.offset] = Array.from(
+          { length: count },
+          (_, pieceIndex) => slotPieces.indexOf(pieceIndex) + 1,
+        );
         const targetEl = svg.querySelector(`[data-target="${targetIndex}"]`);
         targetEl.classList.add("filled");
         targetEl.setAttribute("tabindex", "-1");
-        targetEl.innerHTML = pieceArt(index);
-      } else {
+        targetEl.setAttribute("aria-disabled", "true");
+        targetEl.dataset.placedPiece = index;
+        targetEl.insertAdjacentHTML("beforeend", placedArt(index, targetIndex));
+      } else if (mission.activity === "feed") {
         const sparkle = document.createElementNS(
           "http://www.w3.org/2000/svg",
           "g",
         );
-        sparkle.setAttribute(
-          "transform",
-          `translate(${target[0]} ${target[1]})`,
-        );
+        sparkle.setAttribute("transform", `translate(${target[0]} ${target[1]})`);
         sparkle.innerHTML = prop("heart");
         sparkle.classList.add("delivery-heart");
         svg.appendChild(sparkle);
         sparkle.addEventListener("animationend", () => sparkle.remove(), {
           once: true,
         });
+      } else {
+        svg.querySelector("[data-collected-items]").innerHTML =
+          sharedContents([...stepProgress(mission, mission.offset), index]);
       }
       selected = null;
       mark(index);
@@ -755,27 +1020,17 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       const { index, moved } = drag;
       drag = null;
       pieces[index].classList.remove("dragging");
-      const p = position(event),
-        shared = ["feed", "collect"].includes(mission.activity);
-      let targetIndex = 0,
-        nearest = Infinity;
-      if (!shared)
-        targets.forEach(([x, y], candidate) => {
-          const distance = Math.hypot(p.x - x, p.y - y);
-          if (distance < nearest) {
-            nearest = distance;
-            targetIndex = candidate;
-          }
-        });
-      if (
-        !cancelled &&
-        moved &&
-        targetIndex >= 0 &&
-        Math.hypot(
-          p.x - targets[targetIndex][0],
-          p.y - targets[targetIndex][1],
-        ) < 90
-      )
+      const p = position(event);
+      let targetIndex = 0;
+      let nearest = Infinity;
+      targets.forEach(([x, y], candidate) => {
+        const distance = Math.hypot(p.x - x, p.y - y);
+        if (distance < nearest) {
+          nearest = distance;
+          targetIndex = candidate;
+        }
+      });
+      if (!cancelled && moved && p.y < TRAY_TOP && nearest <= 105)
         place(index, targetIndex);
       if (!solved(index))
         pieces[index].setAttribute(
@@ -803,21 +1058,6 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       dialog.oncancel = null;
     },
   };
-}
-function distanceToSegment(point, start, end) {
-  const dx = end.x - start.x,
-    dy = end.y - start.y,
-    length = dx * dx + dy * dy;
-  const t = length
-    ? Math.max(
-        0,
-        Math.min(
-          1,
-          ((point.x - start.x) * dx + (point.y - start.y) * dy) / length,
-        ),
-      )
-    : 0;
-  return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy);
 }
 function houseTarget(color) {
   return `<path d="M-52-7 0-50 52-7V51H-52Z" fill="${color}"/><rect x="-16" y="3" width="32" height="48" rx="6" fill="#f7eed9"/><circle cy="-18" r="10" fill="#f7eed9"/>`;

@@ -112,7 +112,7 @@ const definitions = {
       "connect",
       "dog",
       "key",
-      "Match each key to its colored lock.",
+      "Put a key in each open lock.",
       "The puppy can come out to play!",
     ],
     [
@@ -177,7 +177,7 @@ const definitions = {
       "connect",
       "firetruck",
       "hose",
-      "Connect the matching hose ends.",
+      "Connect a hose to each open socket.",
       "The tank is full. Splash!",
     ],
   ],
@@ -206,7 +206,7 @@ const definitions = {
       "build",
       "bunny",
       "block",
-      "Put the steps in their places.",
+      "Put a step in each open spot.",
       "Time to go down the slide!",
     ],
     [
@@ -300,7 +300,7 @@ const definitions = {
       "sort",
       "truck",
       "parcel",
-      "Match the parcels to the colored doors.",
+      "Bring a parcel to each door.",
       "Every parcel found its home!",
     ],
     [
@@ -394,7 +394,7 @@ const definitions = {
       "sort",
       "boat",
       "crate",
-      "Match the crates to the boat’s colored spaces.",
+      "Load the crates into the open spaces on the boat.",
       "Ready to sail with your cargo!",
     ],
     [
@@ -403,7 +403,7 @@ const definitions = {
       "connect",
       "boat",
       "light",
-      "Match the lights to their colored sockets.",
+      "Put a light in each empty socket.",
       "The lighthouse is shining!",
     ],
     [
@@ -479,7 +479,7 @@ const definitions = {
       "sort",
       "bear",
       "hat",
-      "Match each hat to its colored coat.",
+      "Put a hat by each coat.",
       "Everyone has a warm head again!",
     ],
     [
@@ -526,7 +526,7 @@ const definitions = {
       "sort",
       "bunny",
       "music",
-      "Give each musician their matching instrument.",
+      "Give an instrument to each musician.",
       "Listen to your happy little band!",
     ],
     [
@@ -544,7 +544,7 @@ const definitions = {
       "sort",
       "dog",
       "letter",
-      "Match the invitations to the colored houses.",
+      "Bring an invitation to each house.",
       "All your friends are coming!",
     ],
     [
@@ -575,6 +575,14 @@ const originalMissions = AREAS.flatMap((area) =>
   })),
 );
 const originalSceneDetails = {
+  "puppy-gate": { scene: "gate" },
+  "picnic-grill": { scene: "grill" },
+  "pothole-fix": { scene: "road" },
+  "swing-seats": { scene: "swings" },
+  "seesaw-build": { scene: "seesaw" },
+  "boat-crates": { scene: "cargo" },
+  "lighthouse-lights": { scene: "lighthouse" },
+  "windy-hats": { scene: "coats" },
   "bear-bedtime": {
     scene: "bed",
     props: ["pillow", "blanket", "teddy", "pillow"],

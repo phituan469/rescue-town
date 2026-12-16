@@ -4,8 +4,8 @@ A browser game that connects everyday routines to 100 short rescue adventures.
 Hosted at https://phituan469.github.io/rescue-town/.
 
 Slide a completed routine task to unlock its assigned mission. Say hello to
-your friend, then help by dragging, washing, finding, matching, or following a
-path. Finishing all the routine's tasks and rescues brings out the town parade.
+your friend, then help by placing objects, washing, finding, ringing bells, or
+following a path. Activity prompts describe the action in English or Swedish. Finishing all the routine's tasks and rescues brings out the town parade.
 
 ## Grown-up controls
 
@@ -36,7 +36,7 @@ Task cards use numbered headings and task icons on their slider handles.
 
 Morning and bedtime tasks receive fresh assignments each local day, favoring
 fresh available missions first, then the least recently played. Each neighborhood
-has ten missions. Replays vary object positions, colors, and patterns using a
+has ten missions. Replays vary object positions, colors, and visual details using a
 saved variation seed. The seed and partial activity progress stay stable when
 reopening a run. Any-time tasks stay until edited or cleared.
 Unlocked unfinished rescues remain available when the day changes.
@@ -63,16 +63,15 @@ font files are included under the SIL Open Font License in `assets/fonts`.
 Serve this folder with a static HTTP server, such as `python3 -m http.server`.
 The game loads JavaScript modules and should be opened through HTTP or HTTPS.
 
-The mission definitions are in `missions.js`. `state.js` owns routine and
-mission progress. `game/engine.js` provides the touch and keyboard activities.
-`game/art.js` holds the SVG illustrations, and `app.js` connects the town,
-checklist, editor, and celebrations.
+Run `npm install --no-save --no-package-lock playwright` and
+`npx playwright install chromium` if the browser test tools are unavailable.
+Then run `node tests/regression.cjs`. Set `PLAYWRIGHT_MODULE` and
+`BROWSER_EXECUTABLE` to use an existing installation. The suite starts a local
+server, opens temporary browser contexts, and writes results and screenshots
+under the ignored `test-results` directory. Use `REGRESSION_FILTER` with a
+test-name regular expression when investigating a specific behavior.
 
-Development checks use Playwright. With Playwright available, run
-`node tests/regression.cjs`. `PLAYWRIGHT_MODULE` and `BROWSER_EXECUTABLE` can
-select an existing installation. The checks use their own local server and
-temporary browser contexts. Generated screenshots and results are ignored.
-
-The review findings and verification details are recorded in [CODE_REVIEW.md](CODE_REVIEW.md).
-The accepted and implemented expansion and presentation plans are recorded in
-[BACKLOG.md](BACKLOG.md).
+See [AGENTS.md](AGENTS.md) for development conventions and
+[ARCHITECTURE.md](ARCHITECTURE.md) for module responsibilities. The
+[backlog](BACKLOG.md), [changelog](CHANGELOG.md), and [code review](CODE_REVIEW.md)
+record ongoing work, milestones, and verification.

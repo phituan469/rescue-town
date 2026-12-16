@@ -1,4 +1,5 @@
 import { art, prop } from "./art.js";
+export const PASSENGERS = ["cat", "dog", "bunny", "bear"];
 export const isVehicle = (kind) =>
   [
     "car",

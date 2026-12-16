@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const results = [];
+const missionChecks = [];
 const sockets = new Set();
 const server = http.createServer((request, response) => {
   const pathname = new URL(request.url, "http://localhost").pathname.replace(
@@ -58,6 +59,22 @@ async function check(name, callback) {
     console.error("FAIL " + name + "\n" + error.stack);
   }
 }
+async function checkMission(page, mission, language, callback) {
+  try {
+    await callback();
+    missionChecks.push({ mission, language, pass: true });
+  } catch (error) {
+    missionChecks.push({ mission, language, pass: false, error: error.stack });
+    console.error(
+      "FAIL mission " + language + " " + mission + " " + error.message,
+    );
+    await page.screenshot({
+      path: path.join(root, `test-results/failed-${language}-${mission}.png`),
+      fullPage: true,
+    });
+    await page.reload();
+  }
+}
 async function point(page, selector) {
   return page.locator(selector).evaluate((element) => {
     const p = new DOMPoint(0, 0).matrixTransform(element.getScreenCTM());
@@ -69,6 +86,27 @@ async function drag(page, from, to) {
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 12 });
   await page.mouse.up();
+}
+async function inspectScene(page, label) {
+  if (
+    !process.env.MISSION_AUDIT ||
+    (await page.locator("html").getAttribute("lang")) !== "en"
+  )
+    return;
+  const svg = page.locator("#game-svg");
+  const info = await svg.evaluate((node) => ({
+    mission: node.dataset.mission,
+    step: node.dataset.step,
+    phase: node.closest(".game-shell").dataset.phase,
+  }));
+  const folder = path.join(root, "test-results/mission-audit");
+  fs.mkdirSync(folder, { recursive: true });
+  await svg.screenshot({
+    path: path.join(
+      folder,
+      `${info.mission}-${info.step}-${label}-${info.phase}.png`,
+    ),
+  });
 }
 async function finishActivity(page) {
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -95,14 +133,21 @@ async function finishActivity(page) {
       ),
     );
     const activity = config.activity;
+    await inspectScene(page, "start");
     if (["wash", "uncover"].includes(activity)) {
       const indexes = await page
         .locator("[data-dirt]:not(.cleared)")
         .evaluateAll((elements) =>
           elements.map((element) => element.dataset.dirt),
         );
-      for (const index of indexes) {
-        const p = await point(page, `[data-dirt="${index}"]`);
+      for (const index of indexes.reverse()) {
+        const p = await page.locator(`[data-dirt="${index}"]:not(.cleared)`)
+          .evaluateAll(([node]) => {
+            if (!node) return null;
+            const { x, y } = new DOMPoint().matrixTransform(node.getScreenCTM());
+            return { x, y };
+          });
+        if (!p) continue;
         await page.mouse.move(p.x, p.y);
         await page.mouse.down();
         await page.mouse.move(p.x + 5, p.y + 5);
@@ -111,40 +156,16 @@ async function finishActivity(page) {
     } else if (activity === "find") {
       const nodes = page.locator('[data-find]:not([tabindex="-1"])');
       const count = await nodes.count();
-      for (let i = 0; i < count; i++) await nodes.first().press("Enter");
+      for (let i = 0; i < count; i++) await nodes.last().press("Enter");
     } else if (activity === "guide") {
-      for (let i = 0; i < config.count; i++) {
-        const next = page.locator(".guide-checkpoint.next");
-        if (!(await next.count())) break;
-        await next.press("Enter");
-      }
-    } else if (activity === "rotate") {
-      const count = await page.locator("[data-rotate]").count();
-      for (let i = 0; i < count; i++) {
-        const node = page.locator(`[data-rotate="${i}"]`);
-        for (
-          let turn = 0;
-          turn < 4 &&
-          !(await node.getAttribute("class")).includes("activity-done");
-          turn++
-        )
-          await node.press("Enter");
-      }
-    } else if (activity === "pattern") {
-      const done = Number(
-        (await page.locator(".action-count").textContent()).split("/")[0],
-      );
-      const pattern = await page
-        .locator("[data-pattern-hint]")
-        .evaluateAll((nodes) => nodes.map((node) => +node.dataset.patternHint));
-      for (const value of pattern.slice(done))
-        await page.locator(`[data-pattern="${value}"]`).press("Enter");
-    } else if (activity === "trace") {
-      for (let i = 0; i < config.count; i++) {
-        const node = page.locator(`[data-trace="${i}"]`);
-        if (!(await node.getAttribute("class")).includes("activity-done"))
-          await node.press("Enter");
-      }
+      const stops = page.locator(".guide-checkpoint:not(.visited)");
+      const count = await stops.count();
+      for (let i = 0; i < count; i++) await stops.last().press("Enter");
+    } else if (["rotate", "bells", "trace"].includes(activity)) {
+      const attribute = activity === "bells" ? "bell" : activity;
+      const actions = page.locator(`[data-${attribute}]:not(.activity-done)`);
+      const count = await actions.count();
+      for (let i = 0; i < count; i++) await actions.last().press("Enter");
     } else if (activity === "fill") {
       for (let i = 0; i < config.count; i++) {
         const node = page.locator(`[data-fill="${i}"]`);
@@ -166,8 +187,7 @@ async function finishActivity(page) {
       for (let i = 0; i < config.count; i++)
         await page.locator(`[data-bubble="${i}"]`).press("Enter");
     } else if (activity === "choose") {
-      for (let i = 0; i < 3; i++)
-        await page.locator(`[data-choice="${i}"]`).press("Enter");
+      await page.locator('[data-choice="2"]').press("Enter");
     } else if (activity === "tap") {
       const count = await page.locator("[data-tap]").count();
       for (let i = 0; i < config.count; i++)
@@ -176,17 +196,66 @@ async function finishActivity(page) {
           .press("Enter");
     } else {
       const count = await page.locator("[data-piece]").count();
-      for (let i = 0; i < count; i++) {
+      const shared = await page.locator("[data-collected-items]").count();
+      for (let i = count - 1; i >= 0; i--) {
         const node = page.locator(`[data-piece="${i}"]`);
         if ((await node.getAttribute("class")).includes("placed")) continue;
+        const emptySlots = await page.locator("[data-target]:not(.filled)")
+          .evaluateAll((nodes) => nodes.map((node) => +node.dataset.target));
+        const slot = emptySlots.find((index) => index !== i) ?? emptySlots[0];
         const from = await point(page, `[data-piece="${i}"]`),
-          to = await point(
-            page,
-            `[data-target="${["feed", "collect"].includes(activity) ? 0 : i}"]`,
-          );
+          to = await point(page, `[data-target="${slot}"]`);
         await drag(page, from, to);
+        const visibleResult = await page.evaluate(
+          ({ activity, index, slot, step, shared }) => {
+            if (
+              document.querySelector(".game-shell")?.dataset.phase !==
+                "activity" ||
+              document.querySelector("#game-svg")?.dataset.step !== step
+            )
+              return true;
+            if (activity === "collect") {
+              const nodes = [...document.querySelectorAll("[data-collected]")];
+              return (
+                nodes.length ===
+                  document.querySelectorAll("[data-piece].placed").length &&
+                nodes.some((n) => +n.dataset.collected === index) &&
+                nodes.every((n) => {
+                  const box = n.getBBox();
+                  return (
+                    box.width > 0 &&
+                    box.height > 0 &&
+                    getComputedStyle(n).visibility !== "hidden"
+                  );
+                })
+              );
+            }
+            if (activity === "feed") return true;
+            if (shared) return !!document.querySelector("[data-collected-items] > *");
+            const target = document.querySelector(`[data-target="${slot}"]`);
+            return (
+              +target?.dataset.placedPiece === index &&
+              [...target.querySelectorAll("circle:not(.target-guide)")].every(
+                (n) => getComputedStyle(n).display !== "none",
+              )
+            );
+          },
+          { activity, index: i, slot, step, shared },
+        );
+        assert.ok(
+          visibleResult,
+          config.instruction +
+            " retains the visible result of placing piece " +
+            (i + 1),
+        );
+        if (i === 0 && count > 1) await inspectScene(page, "progress");
       }
     }
+    if (
+      (await page.locator(".game-shell").getAttribute("data-phase")) ===
+      "activity"
+    )
+      await inspectScene(page, "built");
     try {
       await page.waitForFunction(
         (step) =>
@@ -208,6 +277,12 @@ async function finishActivity(page) {
       throw error;
     }
   }
+  if (
+    process.env.MISSION_AUDIT &&
+    (await page.locator("html").getAttribute("lang")) === "en"
+  )
+    await page.waitForTimeout(1200);
+  await inspectScene(page, "outcome");
   for (let i = 0; i < 2; i++) {
     if (await page.locator(".skip-presentation").isVisible())
       await page.locator(".skip-presentation").click();
@@ -352,6 +427,92 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
+    "Crane deliveries stack out of order, survive reopening, and remain on the platform during the outcome; fitted wheels stay visible",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="crane-blocks"]').click();
+      await page.locator("[data-hello]").press("Enter");
+      for (const index of [2, 0])
+        await drag(
+          page,
+          await point(page, `[data-piece="${index}"]`),
+          await point(page, '[data-target="0"]'),
+        );
+      assert.equal(await page.locator("[data-collected]").count(), 2);
+      const partial = await page.locator("[data-collected-items]").innerHTML();
+      await page.locator(".game-close").click();
+      await page.reload();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="crane-blocks"]').click();
+      assert.equal(
+        await page.locator("[data-collected-items]").innerHTML(),
+        partial,
+      );
+      for (const index of [1, 3])
+        await drag(
+          page,
+          await point(page, `[data-piece="${index}"]`),
+          await point(page, '[data-target="0"]'),
+        );
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      assert.equal(await page.locator("[data-collected]").count(), 4);
+      const stack = await page
+        .locator("[data-collected]")
+        .evaluateAll((nodes) =>
+          nodes.map((n) => ({
+            index: +n.dataset.collected,
+            y: n.transform.baseVal.getItem(0).matrix.f,
+            fill: n.firstElementChild.getAttribute("fill"),
+          })),
+        );
+      assert.ok(stack[3].y < stack[0].y);
+      assert.ok(await page.locator("[data-building-platform]").isVisible());
+      await page
+        .locator("#game-svg")
+        .screenshot({
+          path: path.join(root, "test-results/crane-stack-phone.png"),
+        });
+      assert.equal((await saved(page)).plays["crane-blocks"], 1);
+      await page.locator(".skip-presentation").click();
+      await page.locator(".skip-presentation").click();
+      await page.locator(".finish-game").click();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="bus-wheels"]').click();
+      await page.locator("[data-hello]").press("Enter");
+      for (let i = 0; i < 3; i++) {
+        await page.locator(`[data-piece="${i}"]`).press("Enter");
+        await page.locator(`[data-target="${i}"]`).press("Enter");
+      }
+      assert.equal(
+        await page
+          .locator(".drop-target.filled > circle:not(.target-guide)")
+          .count(),
+        9,
+      );
+      assert.ok(
+        await page
+          .locator(".drop-target.filled > circle:not(.target-guide)")
+          .evaluateAll((nodes) =>
+            nodes.every((n) => getComputedStyle(n).display !== "none"),
+          ),
+      );
+      await page
+        .locator("#game-svg")
+        .screenshot({
+          path: path.join(root, "test-results/visible-bus-wheels.png"),
+        });
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
     "Responsive town, assets, hundred missions, and online-only setup",
     async () => {
       const { page, context, errors } = await newPage();
@@ -389,7 +550,8 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     "All hundred missions are playable through their visible controls",
     async () => {
       const { page, context, errors } = await newPage();
-      await page.emulateMedia({ reducedMotion: "reduce" });
+      if (!process.env.MISSION_AUDIT)
+        await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
@@ -398,28 +560,34 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       );
       const captured = new Set();
       for (const mission of missions) {
-        console.log("Playing " + mission.id);
-        await page.locator("#all-missions").click();
-        await page.locator(`[data-mission="${mission.id}"]`).click();
-        const friend = await point(page, "[data-hello]");
-        await page.mouse.click(friend.x, friend.y);
-        if (!captured.has(mission.activity)) {
-          await page.locator("#game-svg").screenshot({
-            path: path.join(
-              root,
-              `test-results/activity-${mission.activity}.png`,
-            ),
-          });
-          captured.add(mission.activity);
-        }
-        await finishActivity(page, mission.activity);
-        assert.ok(
-          (await saved(page)).completed.includes(mission.id),
-          mission.id,
-        );
-        await page.locator(".finish-game").click();
+        await checkMission(page, mission.id, "en", async () => {
+          console.log("Playing " + mission.id);
+          await page.locator("#all-missions").click();
+          await page.locator(`[data-mission="${mission.id}"]`).click();
+          const friend = await point(page, "[data-hello]");
+          await page.mouse.click(friend.x, friend.y);
+          if (!captured.has(mission.activity)) {
+            await page.locator("#game-svg").screenshot({
+              path: path.join(
+                root,
+                `test-results/activity-${mission.activity}.png`,
+              ),
+            });
+            captured.add(mission.activity);
+          }
+          await finishActivity(page, mission.activity);
+          assert.ok(
+            (await saved(page)).completed.includes(mission.id),
+            mission.id,
+          );
+          await page.locator(".finish-game").click();
+        });
       }
       const state = await saved(page);
+      assert.deepEqual(
+        missionChecks.filter((item) => item.language === "en" && !item.pass),
+        [],
+      );
       assert.equal(state.completed.length, 100);
       assert.equal(
         Object.values(state.plays).reduce((a, b) => a + b, 0),
@@ -803,26 +971,32 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         }));
       });
       for (const mission of missions) {
-        await page.locator("#all-missions").click();
-        await page.locator(`[data-mission="${mission.id}"]`).click();
-        assert.equal(
-          await page.locator("#mission-title").textContent(),
-          mission.sv[0],
-        );
-        await page.locator("[data-hello]").press("Enter");
-        assert.ok(
-          (await page.locator(".game-instruction").textContent()).includes(
-            mission.sv[1],
-          ),
-        );
-        await finishActivity(page, mission.activity);
-        assert.ok(
-          (await page.locator(".game-instruction").textContent()).includes(
-            mission.sv[2],
-          ),
-        );
-        await page.locator(".finish-game").click();
+        await checkMission(page, mission.id, "sv", async () => {
+          await page.locator("#all-missions").click();
+          await page.locator(`[data-mission="${mission.id}"]`).click();
+          assert.equal(
+            await page.locator("#mission-title").textContent(),
+            mission.sv[0],
+          );
+          await page.locator("[data-hello]").press("Enter");
+          assert.ok(
+            (await page.locator(".game-instruction").textContent()).includes(
+              mission.sv[1],
+            ),
+          );
+          await finishActivity(page, mission.activity);
+          assert.ok(
+            (await page.locator(".game-instruction").textContent()).includes(
+              mission.sv[2],
+            ),
+          );
+          await page.locator(".finish-game").click();
+        });
       }
+      assert.deepEqual(
+        missionChecks.filter((item) => item.language === "sv" && !item.pass),
+        [],
+      );
       assert.equal((await saved(page)).completed.length, 100);
       assert.deepEqual(errors, []);
       await context.close();
@@ -1123,6 +1297,151 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
+    "Train accepts shuffled tickets and passengers and restores their actual slots",
+    async () => {
+      const { page, context, errors } = await newPage({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      const open = async () => {
+        await page.locator("#all-missions").click();
+        await page.locator('[data-mission="train-tickets"]').click();
+      };
+      const piece = (i) => page.locator(`[data-piece="${i}"]`);
+      const target = (i) => page.locator(`[data-target="${i}"]`);
+      const place = async (i, j) => {
+        await piece(i).press("Enter");
+        await target(j).press("Enter");
+      };
+      await open();
+      await page.locator("[data-hello]").tap();
+      assert.ok((await page.locator(".game-instruction").textContent()).includes(
+        "Put a ticket in each empty circle.",
+      ));
+      assert.equal(await page.locator("[data-piece].placed").count(), 0);
+      await piece(2).tap();
+      await target(0).tap();
+      assert.equal(await target(0).getAttribute("data-placed-piece"), "2");
+      await place(3, 0);
+      const canvas = await page.locator("#game-svg").boundingBox();
+      await drag(page, await point(page, '[data-piece="3"]'), {
+        x: canvas.x + canvas.width / 2,
+        y: canvas.y + 15,
+      });
+      assert.equal(await page.locator(".action-count").textContent(), "1 / 4");
+      assert.equal(await target(0).getAttribute("data-placed-piece"), "2");
+      await page.reload();
+      await page.locator('[data-language="sv"]').click();
+      await open();
+      assert.ok((await page.locator(".game-instruction").textContent()).includes(
+        "Lägg en biljett i varje tom cirkel.",
+      ));
+      assert.equal(await target(0).getAttribute("data-placed-piece"), "2");
+      assert.ok((await piece(2).getAttribute("class")).includes("placed"));
+      for (const [i, j] of [[0, 3], [3, 1], [1, 2]]) await place(i, j);
+      await page.waitForFunction(() => document.querySelector("#game-svg")?.dataset.step === "1");
+      assert.ok((await page.locator(".game-instruction").textContent()).includes(
+        "Hjälp varje passagerare att hitta en ledig plats.",
+      ));
+      assert.equal(await page.locator(".action-count").textContent(), "0 / 4");
+      await drag(page, await point(page, '[data-piece="3"]'), await point(page, '[data-target="1"]'));
+      assert.equal(await target(1).getAttribute("data-placed-piece"), "3");
+      for (const [i, j] of [[1, 0], [0, 2], [2, 3]]) await place(i, j);
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      assert.equal((await saved(page)).plays["train-tickets"], 1);
+      assert.deepEqual(
+        await page.locator("[data-passenger]").evaluateAll((nodes) =>
+          nodes.map((node) => node.dataset.passenger)),
+        ["dog", "bear", "cat", "bunny"],
+      );
+      await page.locator(".skip-presentation").press("Enter");
+      await page.locator(".skip-presentation").press("Enter");
+      await page.locator(".finish-game").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Bells credit distinct rings in any order, resume, and migrate old pattern saves",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.preferences.freeplay = true;
+        data.runs["play-old-bells"] = {
+          taskId: "play-old-bells", mission: "harbor-bell",
+          stage: 1, solved: [0, 1, 2, 3, 4], freeplay: true, details: {},
+        };
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      const open = async (mission) => {
+        await page.locator("#all-missions").click();
+        await page.locator(`[data-mission="${mission}"]`).click();
+      };
+      const ring = (i) => page.locator(`[data-bell="${i}"]`).press("Enter");
+      await open("practice-bell");
+      await page.locator("[data-hello]").press("Enter");
+      assert.equal(await page.locator(".action-count").textContent(), "0 / 3");
+      await ring(2);
+      await ring(2);
+      assert.equal(await page.locator(".action-count").textContent(), "1 / 3");
+      await page.reload();
+      await open("practice-bell");
+      assert.ok((await page.locator('[data-bell="2"]').getAttribute("class")).includes("activity-done"));
+      await ring(0);
+      await ring(2);
+      assert.equal(await page.locator(".action-count").textContent(), "2 / 3");
+      await ring(1);
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      assert.equal((await saved(page)).plays["practice-bell"], 1);
+      await page.locator(".game-close").click();
+      await open("harbor-bell");
+      assert.equal(await page.locator(".action-count").textContent(), "2 / 3");
+      assert.equal((await saved(page)).plays["harbor-bell"], undefined);
+      await ring(2);
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      assert.equal((await saved(page)).plays["harbor-bell"], 1);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Traces accept reverse swipes and retain individual markers across a reload",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      const open = async () => {
+        await page.locator("#all-missions").click();
+        await page.locator('[data-mission="paint-road"]').click();
+      };
+      await open();
+      await page.locator("[data-hello]").press("Enter");
+      await drag(page, await point(page, '[data-trace="4"]'), await point(page, '[data-trace="3"]'));
+      assert.equal(await page.locator(".action-count").textContent(), "2 / 5");
+      await page.reload();
+      await open();
+      assert.deepEqual(
+        await page.locator("[data-trace].activity-done").evaluateAll((nodes) =>
+          nodes.map((node) => +node.dataset.trace)),
+        [3, 4],
+      );
+      await page.locator('[data-trace="1"]').press("Enter");
+      await page.locator('[data-trace="0"]').press("Enter");
+      await page.locator('[data-trace="2"]').press("Enter");
+      await page.waitForFunction(() => document.querySelector("#game-svg")?.dataset.step === "1");
+      await finishActivity(page);
+      assert.equal((await saved(page)).plays["paint-road"], 1);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
     "Catalog has 100 unique bilingual missions, ten per area, and explicit valid outcomes",
     async () => {
       const { page, context, errors } = await newPage();
@@ -1265,15 +1584,13 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       const top = await y();
       await page.clock.runFor(1100);
       assert.ok((await y()) > top + 35);
-      const frozen = await page
-        .locator("[data-resolution-actor]")
-        .getAttribute("transform");
-      await page.evaluate(() => {
+      const frozen = await page.locator("[data-resolution-actor]").evaluate((actor) => {
         Object.defineProperty(document, "hidden", {
           configurable: true,
           get: () => true,
         });
         document.dispatchEvent(new Event("visibilitychange"));
+        return actor.getAttribute("transform");
       });
       await page.clock.runFor(3000);
       assert.equal(
@@ -1578,6 +1895,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       passed: results.filter((item) => item.pass).length,
       failed: results.filter((item) => !item.pass).length,
       results,
+      missions: missionChecks,
     };
     fs.writeFileSync(
       process.env.REGRESSION_REPORT ||

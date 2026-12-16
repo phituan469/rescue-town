@@ -789,8 +789,11 @@ dialog::backdrop {
 .drop-target {
   cursor: pointer;
 }
-.drop-target.filled > circle {
+.drop-target.filled > .target-guide {
   display: none;
+}
+.drop-target.filled > * {
+  pointer-events: none;
 }
 .dirt {
   transition: opacity 0.25s;
@@ -814,11 +817,6 @@ dialog::backdrop {
 .hello-friend,
 .happy-friend {
   cursor: pointer;
-}
-.guide-checkpoint.next > circle {
-  fill: #f1be68;
-  stroke: #fff;
-  stroke-width: 7;
 }
 .guide-checkpoint.visited {
   opacity: 0.5;
@@ -1893,7 +1891,7 @@ select {
     height: 32px;
   }
 }
-.pattern-bell,
+.mission-bell,
 .rotate-piece,
 .trace-point,
 .fill-container,
@@ -1902,21 +1900,20 @@ select {
 [data-choice],
 .tap-item {
   cursor: pointer;
-  outline: none;
 }
-.pattern-flash {
+.bell-ringing {
   filter: drop-shadow(0 0 16px #efd891);
   translate: 0 -7px;
 }
 .activity-done {
   filter: brightness(1.08);
 }
+.trace-point.activity-done > circle {
+  fill: #96b78e;
+}
 .bubble-popped {
   opacity: 0;
   pointer-events: none;
-}
-.choice-hint {
-  filter: drop-shadow(0 0 9px #e7b97d);
 }
 [data-rotor] {
   transition: transform 0.18s ease-out;

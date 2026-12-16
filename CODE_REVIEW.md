@@ -42,9 +42,9 @@ The snapshot guard protects against an unseen update immediately before a save.
 Browser local storage remains a per-device mechanism. This project does not
 provide cross-device accounts or synchronization.
 
-## Verification
+## Initial verification
 
-The regression suite covers all 50 missions in English and Swedish, task/mission
+The original regression suite covered all 50 missions in English and Swedish, task/mission
 identity, out-of-order completion, repeated tasks and ten-item limits, saved
 progress, editor changes, all routine modes, celebration timing, touch sliding,
 dragging, cancellation, two-finger input, keyboard focus, daily rollover, history
@@ -60,8 +60,8 @@ checkpoint touch areas. The published app is checked after deployment.
 ## Presentation follow-up
 
 The original shared ending has been extended with mission outcomes, articulated
-characters, common thank-yous, and personalized routine finales. The accepted
-plans and their implemented status are recorded in [BACKLOG.md](BACKLOG.md).
+characters, common thank-yous, and personalized routine finales. The milestone is
+recorded in [CHANGELOG.md](CHANGELOG.md).
 Shared motion and scene helpers support the mission-specific props and goals.
 
 Browser tests verify the selected speech language and prompt text. Audible
@@ -70,9 +70,9 @@ the user's device.
 
 ## Implemented expansion and presentation follow-up
 
-B001 and B002 are implemented. The catalog has 100 stable mission IDs and ten
-missions per neighborhood. Additional controls support multi-step activities,
-turning, tracing, filling, matching, and musical patterns. All steps have English
+The expansion added 100 stable mission IDs with ten missions per neighborhood.
+At that milestone the added controls supported multi-step activities, turning,
+tracing, filling, matching, and musical patterns. All steps have English
 and Swedish prompts. Each mission has an explicit outcome configuration.
 
 Earned completion and presentation progress are separate. New saves retain
@@ -98,3 +98,24 @@ replay layouts, partial controls, visibility pauses, reduced motion, and rotatio
 through all 100 fresh missions. Targeted visual checks cover the descending cat,
 jumping bandaged dinosaur, hatching chick, growing flowers, octopus thank-you,
 and personalized group finale at phone size.
+
+## Participation-first gameplay audit
+
+Reviewed all 100 missions and their 154 current activity steps.
+
+| Mechanics | Result |
+| --- | --- |
+| Placement, connection, assembly, sorting, and delivery | Tickets, passengers, keys, boots, parcels, crates, eggs, and other pieces use open, interchangeable spots within their activity. Empty destinations have neutral cues. A drop onto an occupied spot or outside the activity keeps prior progress. Shared deliveries and stack layers accept objects in any order. |
+| Bells, pipes, signs, and accessory choices | Each bell counts once and can be played repeatedly. A single tap settles each pipe or sign. Any offered shell or bow advances the story and its color carries into the outcome. |
+| Guiding, tracing, cleaning, and finding | Guide stops and trace markers accept either direction and individual taps. Broad swipe detection covers the points passed during a gesture. Cleaning, searching, and deliveries can proceed in any order. |
+| Story progression | Ticketing precedes boarding, found goods can be delivered, and the raised drawbridge lets the boat pass before it can be lowered. Gesture-based actions still require participation, and a stage completes after all of its distinct actions are credited. |
+
+Reload coverage checks actual occupied slots, backward traces, and partial bell
+progress. Older slot saves restore their original placements. The train,
+roundabout, and photo use the child's passenger arrangement for their
+presentations. Existing outcomes, thank-yous, routine rewards, and replay
+continue to use the same lifecycle.
+
+The final Chromium regression run passed all 26 groups, including 100 English
+and 100 Swedish playthroughs. The remaining device check is Safari and VoiceOver
+on an iPhone, including the available narration voices.
