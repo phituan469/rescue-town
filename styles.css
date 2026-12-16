@@ -477,24 +477,10 @@ h1 em {
   align-items: center;
   gap: 10px;
 }
-.task-emoji {
-  width: 40px;
-  height: 41px;
-  background: #f4f1df;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 25px;
-}
 .task-top h3 {
   font-size: 16px;
   font-weight: 850;
   letter-spacing: -0.3px;
-}
-.task-top p {
-  font-size: 10px;
-  color: #8d9884;
-  margin-top: 2px;
 }
 .task-mission {
   display: flex;
@@ -529,16 +515,6 @@ h1 em {
   height: 15px;
   color: #80a179;
 }
-.task-slider {
-  position: relative;
-  height: 39px;
-  border-radius: 11px;
-  background: #f0f2e6;
-  display: grid;
-  place-items: center;
-  --slide: 0%;
-  overflow: hidden;
-}
 .task-slider > span:first-child {
   font-size: 11px;
   font-weight: 750;
@@ -558,39 +534,6 @@ h1 em {
   cursor: grab;
   z-index: 2;
   touch-action: pan-y;
-}
-.task-slider input::-webkit-slider-thumb {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 38px;
-  height: 37px;
-  background: transparent;
-  border: 0;
-}
-.task-slider input::-moz-range-thumb {
-  width: 38px;
-  height: 37px;
-  background: transparent;
-  border: 0;
-}
-.slider-knob {
-  position: absolute;
-  left: calc(2px + (100% - 38px) * 0);
-  left: clamp(2px, calc(var(--slide) - 19px), calc(100% - 36px));
-  top: 2px;
-  width: 35px;
-  height: 35px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: #fffdf5;
-  box-shadow: 0 1px 3px #596d3a16;
-  pointer-events: none;
-}
-.slider-knob svg {
-  width: 16px;
-  height: 16px;
-  color: #94aa83;
 }
 .task-done {
   border-color: #bbd2ad;
@@ -1439,17 +1382,8 @@ select {
   .task-top {
     gap: 8px;
   }
-  .task-emoji {
-    width: 33px;
-    height: 35px;
-    font-size: 22px;
-    border-radius: 10px;
-  }
   .task-top h3 {
     font-size: 14px;
-  }
-  .task-top p {
-    font-size: 9px;
   }
   .task-mission {
     font-size: 10px;
@@ -1470,15 +1404,8 @@ select {
     width: 11px;
     height: 11px;
   }
-  .task-slider {
-    height: 43px;
-  }
   .task-slider > span:first-child {
     font-size: 10px;
-  }
-  .slider-knob {
-    height: 39px;
-    width: 34px;
   }
   .rescue-button {
     height: 43px;
@@ -1501,9 +1428,6 @@ select {
   }
   .task-done .task-top {
     gap: 6px;
-  }
-  .task-done .task-emoji {
-    display: none;
   }
   .routine-bottom {
     margin-top: 23px;
@@ -1707,26 +1631,11 @@ select {
   .task-top h3 {
     font-size: 18px;
   }
-  .task-emoji {
-    width: 42px;
-    height: 43px;
-    font-size: 27px;
-  }
-  .task-top p {
-    font-size: 11px;
-  }
   .task-mission {
     font-size: 12px;
   }
   .task-slider > span:first-child {
     font-size: 12px;
-  }
-  .task-slider {
-    height: 48px;
-  }
-  .slider-knob {
-    height: 44px;
-    width: 40px;
   }
   .rescue-button {
     height: 48px;
@@ -1794,14 +1703,6 @@ select {
   .task-top h3 {
     font-size: 20px;
   }
-  .task-top p {
-    font-size: 11px;
-  }
-  .task-emoji {
-    width: 47px;
-    height: 47px;
-    font-size: 29px;
-  }
   .task-mission {
     font-size: 13px;
     margin: 15px 0 12px;
@@ -1815,20 +1716,8 @@ select {
     width: 33px;
     height: 36px;
   }
-  .task-slider {
-    height: 52px;
-  }
   .task-slider > span:first-child {
     font-size: 13px;
-  }
-  .slider-knob {
-    width: 47px;
-    height: 48px;
-    left: clamp(2px, calc(var(--slide) - 23px), calc(100% - 49px));
-  }
-  .slider-knob svg {
-    width: 22px;
-    height: 22px;
   }
   .rescue-button {
     height: 51px;
@@ -1842,14 +1731,165 @@ select {
     width: 20px;
     height: 20px;
   }
-  .task-done .task-emoji {
-    display: grid;
-  }
   .task-done .task-top {
     gap: 10px;
   }
   .game-instruction {
     display: flex;
     min-height: 65px;
+  }
+}
+
+/* The visual knob and native range thumb share one size and progress value. */
+.task-slider {
+  position: relative;
+  height: 42px;
+  border-radius: 11px;
+  background: #f0f2e6;
+  display: grid;
+  place-items: center;
+  --progress: 0;
+  --thumb-size: 42px;
+  overflow: hidden;
+}
+.task-slider input::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  background: transparent;
+  border: 0;
+}
+.task-slider input::-moz-range-thumb {
+  width: var(--thumb-size);
+  height: var(--thumb-size);
+  background: transparent;
+  border: 0;
+}
+.task-slider input::-moz-range-track {
+  background: transparent;
+  border: 0;
+}
+.task-slider:focus-within {
+  outline: 3px solid #de784f;
+  outline-offset: 4px;
+}
+.slider-knob {
+  position: absolute;
+  left: calc((100% - var(--thumb-size)) * var(--progress) + 2px);
+  top: 2px;
+  width: calc(var(--thumb-size) - 4px);
+  height: calc(100% - 4px);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #fffdf5;
+  box-shadow: 0 1px 3px #596d3a16;
+  pointer-events: none;
+  font-size: 25px;
+  line-height: 1;
+}
+.task-number {
+  width: 31px;
+  height: 31px;
+  flex: 0 0 31px;
+  border-radius: 50%;
+  background: #f6dda0;
+  color: #755c2a;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 900;
+}
+.task-done .task-number {
+  background: #82a978;
+  color: #fff;
+}
+.language-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #dae0d1;
+  border-radius: 24px;
+  background: #fffdf5;
+}
+.language-switch button {
+  min-height: 31px;
+  min-width: 35px;
+  border-radius: 18px;
+  background: transparent;
+  color: #7b8e72;
+  font-size: 12px;
+  font-weight: 900;
+}
+.language-switch button[aria-pressed="true"] {
+  background: #e8ae60;
+  color: #3f4e36;
+}
+.header-nav {
+  margin-left: auto;
+}
+@media (max-width: 780px) {
+  .header-nav {
+    display: none;
+  }
+  .site-header {
+    gap: 8px;
+  }
+  .brand {
+    margin-right: auto;
+    gap: 7px;
+  }
+  .brand > span {
+    font-size: 23px;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .language-switch button {
+    min-width: 29px;
+    min-height: 29px;
+    font-size: 11px;
+  }
+  .header-actions {
+    gap: 6px;
+  }
+  .task-slider {
+    height: 54px;
+    --thumb-size: 54px;
+  }
+  .slider-knob {
+    font-size: 32px;
+  }
+  .task-number {
+    width: 37px;
+    height: 37px;
+    flex-basis: 37px;
+    font-size: 18px;
+  }
+}
+@media (max-width: 380px) {
+  .site-header {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+  .brand > span {
+    font-size: 20px;
+    letter-spacing: -1px;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .language-switch {
+    padding: 2px;
+  }
+  .language-switch button {
+    min-width: 26px;
+  }
+  .header-actions .icon-button {
+    width: 32px;
+    height: 32px;
   }
 }

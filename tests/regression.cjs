@@ -44,7 +44,11 @@ let browser, base;
 const saved = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem("rescue-town-v1")));
 async function check(name, callback) {
-  if (process.env.REGRESSION_FILTER && !new RegExp(process.env.REGRESSION_FILTER).test(name)) return;
+  if (
+    process.env.REGRESSION_FILTER &&
+    !new RegExp(process.env.REGRESSION_FILTER).test(name)
+  )
+    return;
   try {
     await callback();
     results.push({ name, pass: true });
@@ -143,7 +147,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         path: path.join(root, "test-results/desktop.png"),
         fullPage: true,
       });
-      await page.locator("#explore-town").click();
+      await page.locator("#all-missions").click();
       assert.equal(await page.locator("[data-mission]").count(), 50);
       await page.locator("#town-dialog [data-close]").click();
       for (const width of [390, 320, 768]) {
@@ -182,19 +186,17 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       const captured = new Set();
       for (const mission of missions) {
         console.log("Playing " + mission.id);
-        await page.locator("#explore-town").click();
+        await page.locator("#all-missions").click();
         await page.locator(`[data-mission="${mission.id}"]`).click();
         const friend = await point(page, "[data-hello]");
         await page.mouse.click(friend.x, friend.y);
         if (!captured.has(mission.activity)) {
-          await page
-            .locator("#game-svg")
-            .screenshot({
-              path: path.join(
-                root,
-                `test-results/activity-${mission.activity}.png`,
-              ),
-            });
+          await page.locator("#game-svg").screenshot({
+            path: path.join(
+              root,
+              `test-results/activity-${mission.activity}.png`,
+            ),
+          });
           captured.add(mission.activity);
         }
         await finishActivity(page, mission.activity);
@@ -374,7 +376,9 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         });
       await touch("touchEnd");
       assert.equal((await saved(page)).runs[taskId].solved.length, 1);
-      await page.locator('#mission-dialog').screenshot({path:path.join(root,'test-results/phone-touch.png')});
+      await page
+        .locator("#mission-dialog")
+        .screenshot({ path: path.join(root, "test-results/phone-touch.png") });
       const other = await point(page, '[data-piece="1"]');
       await touch("touchStart", other);
       await touch("touchMove", { x: other.x - 10, y: other.y - 40 });
@@ -394,21 +398,505 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(next.runs[taskId].solved.length, 1);
       await page.locator(`.ready-strip [data-open-run="${taskId}"]`).click();
       await page.locator('[data-piece="1"]').waitFor();
-      await page.locator('.game-close').click();
-      await page.locator('#parent-button').press('Enter');
-      await page.locator('#freeplay').check();
-      await page.locator('#parent-dialog [data-close]').last().click();
-      await page.locator('#explore-town').click();
+      await page.locator(".game-close").click();
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("#all-missions").click();
       await page.locator('[data-mission="duckling-home"]').click();
-      const duck=await point(page,'[data-hello]');
-      await touch('touchStart',duck);await touch('touchEnd');
-      for(let index=0;index<5;index++){
-        const start=await point(page,'[data-guide]'),end=await point(page,`[data-checkpoint="${index}"]`);
-        await touch('touchStart',start);
-        for(let step=1;step<=12;step++)await touch('touchMove',{x:start.x+(end.x-start.x)*step/12,y:start.y+(end.y-start.y)*step/12});
-        await touch('touchEnd');
+      const duck = await point(page, "[data-hello]");
+      await touch("touchStart", duck);
+      await touch("touchEnd");
+      const checkpoint = await page
+        .locator('[data-checkpoint="0"]')
+        .boundingBox();
+      assert.ok(checkpoint.width >= 44 && checkpoint.height >= 44);
+      for (let index = 0; index < 5; index++) {
+        const start = await point(page, "[data-guide]"),
+          end = await point(page, `[data-checkpoint="${index}"]`);
+        await touch("touchStart", start);
+        for (let step = 1; step <= 12; step++)
+          await touch("touchMove", {
+            x: start.x + ((end.x - start.x) * step) / 12,
+            y: start.y + ((end.y - start.y) * step) / 12,
+          });
+        await touch("touchEnd");
       }
-      await page.locator('.finish-game').waitFor();
+      await page.locator(".finish-game").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Swedish text, spoken prompts, task icons, numbering, persistence and mobile layouts",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.evaluate(() => {
+        window.spoken = [];
+        Object.defineProperty(speechSynthesis, "speak", {
+          configurable: true,
+          value: (utterance) =>
+            window.spoken.push({ text: utterance.text, lang: utterance.lang }),
+        });
+      });
+      const initial = await saved(page);
+      await page.locator('[data-language="sv"]').click();
+      assert.equal(await page.locator("html").getAttribute("lang"), "sv");
+      assert.deepEqual(await page.locator(".task-number").allTextContents(), [
+        "1",
+        "2",
+        "3",
+        "4",
+      ]);
+      assert.deepEqual(await page.locator(".slider-knob").allTextContents(), [
+        "🚽",
+        "🪥",
+        "💧",
+        "👕",
+      ]);
+      assert.equal(await page.locator(".task-top p").count(), 0);
+      assert.equal(
+        await page.locator(".task-top h3").first().textContent(),
+        "Kissa",
+      );
+      assert.deepEqual((await saved(page)).routines, initial.routines);
+      await page.locator("#all-missions").click();
+      const translations = await page.evaluate(async () => {
+        const { MISSIONS } = await import("./missions.js");
+        const { SWEDISH_MISSIONS } = await import("./mission-translations.js");
+        const { COPY } = await import("./i18n.js");
+        return {
+          titles: MISSIONS.map((mission) => SWEDISH_MISSIONS[mission.id][0]),
+          complete:
+            MISSIONS.every(
+              (mission) => SWEDISH_MISSIONS[mission.id]?.length === 3,
+            ) &&
+            Object.values(COPY).every(
+              (pair) =>
+                pair.length === 2 &&
+                pair.every((text) => typeof text === "string" && text.length),
+            ),
+        };
+      });
+      assert.ok(translations.complete);
+      assert.deepEqual(
+        await page.locator(".mission-tile strong").allTextContents(),
+        translations.titles,
+      );
+      await page.locator("#town-dialog [data-close]").click();
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          "Swedish overflow " + width,
+        );
+        await page.screenshot({
+          path: path.join(root, `test-results/swedish-${width}.png`),
+          fullPage: true,
+        });
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.locator("[data-complete]").first().press("Enter");
+      assert.equal(
+        await page.locator("#mission-title").textContent(),
+        "Kattungen i trädet",
+      );
+      assert.ok(
+        (await page.evaluate(() => window.spoken)).some(
+          (item) => item.lang === "sv-SE" && item.text.includes("kattungen"),
+        ),
+      );
+      await page.locator("[data-hello]").press("Enter");
+      assert.equal(
+        await page.evaluate(() => document.activeElement.dataset.piece),
+        "0",
+      );
+      await page.locator('[data-piece="0"]').press("Enter");
+      await page.locator('[data-target="0"]').press("Enter");
+      await page.locator(".game-close").click();
+      await page.locator('[data-language="en"]').click();
+      const id = initial.routines.morning[0].id;
+      await page.locator(`.task-card [data-open-run="${id}"]`).click();
+      assert.equal(
+        await page.locator("#mission-title").textContent(),
+        "Kitten in the tree",
+      );
+      assert.equal((await saved(page)).runs[id].solved.length, 1);
+      await page.locator(".game-close").click();
+      await page.locator('[data-language="sv"]').click();
+      await page.reload();
+      assert.equal(await page.locator("html").getAttribute("lang"), "sv");
+      await page.locator("#parent-button").press("Enter");
+      assert.equal(await page.locator("#parent-title").textContent(), "Vuxna");
+      assert.equal(
+        await page.locator("[data-assign]").first().locator("option").count(),
+        50,
+      );
+      assert.equal(
+        await page.locator("#task-type option").first().textContent(),
+        "🚽 Kissa",
+      );
+      while ((await page.locator("[data-remove]").count()) > 1)
+        await page.locator("[data-remove]").last().click();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator(`.task-card [data-open-run="${id}"]`).click();
+      for (let index = 1; index < 4; index++) {
+        await page.locator(`[data-piece="${index}"]`).press("Enter");
+        await page.locator(`[data-target="${index}"]`).press("Enter");
+      }
+      await page.locator(".finish-game").waitFor();
+      await page
+        .locator("#mission-dialog")
+        .screenshot({
+          path: path.join(root, "test-results/swedish-ending.png"),
+        });
+      await page.locator(".finish-game").click();
+      await page.locator("#parade-dialog[open]").waitFor();
+      assert.equal(
+        await page.locator("#parade-title").textContent(),
+        "Hurra, lilla hjälpreda!",
+      );
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Every Swedish mission has playable localized instructions and endings",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.locator('[data-language="sv"]').click();
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      const missions = await page.evaluate(async () => {
+        const { MISSIONS } = await import("./missions.js");
+        const { SWEDISH_MISSIONS } = await import("./mission-translations.js");
+        return MISSIONS.map((mission) => ({
+          ...mission,
+          sv: SWEDISH_MISSIONS[mission.id],
+        }));
+      });
+      for (const mission of missions) {
+        await page.locator("#all-missions").click();
+        await page.locator(`[data-mission="${mission.id}"]`).click();
+        assert.equal(
+          await page.locator("#mission-title").textContent(),
+          mission.sv[0],
+        );
+        await page.locator("[data-hello]").press("Enter");
+        assert.ok(
+          (await page.locator(".game-instruction").textContent()).includes(
+            mission.sv[1],
+          ),
+        );
+        await finishActivity(page, mission.activity);
+        assert.ok(
+          (await page.locator(".game-instruction").textContent()).includes(
+            mission.sv[2],
+          ),
+        );
+        await page.locator(".finish-game").click();
+      }
+      assert.equal((await saved(page)).completed.length, 50);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Review fixes preserve completed Any-time runs and historic happy endings after cleanup",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.date = "2000-01-01";
+        data.completed = ["kitten-tree", "dino-bandage", "bunny-lunch"];
+        data.routines.anytime = [
+          {
+            id: "task-kept",
+            type: "water",
+            mission: "dino-bandage",
+            done: true,
+          },
+        ];
+        data.runs = {
+          "task-kept": {
+            taskId: "task-kept",
+            mission: "dino-bandage",
+            done: true,
+            stage: 2,
+            solved: [0, 1, 2, 3],
+            freeplay: false,
+          },
+        };
+        for (let index = 0; index < 75; index++)
+          data.runs["old-" + index] = {
+            taskId: "old-" + index,
+            mission: index === 0 ? "kitten-tree" : "bunny-lunch",
+            done: true,
+            stage: 2,
+            solved: [],
+            freeplay: true,
+          };
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      assert.ok((await saved(page)).runs["task-kept"]);
+      assert.equal((await saved(page)).runs["old-0"], undefined);
+      await page.locator('[data-mode="anytime"]').click();
+      await page.locator('.task-card [data-open-run="task-kept"]').click();
+      await page.locator(".finish-game").waitFor();
+      await page.locator(".finish-game").click();
+      if (await page.locator("#parade-dialog").isVisible())
+        await page.locator("#parade-finish").click();
+      await page.locator("#all-missions").click();
+      assert.equal(
+        await page
+          .locator('[data-mission="kitten-tree"]')
+          .getAttribute("aria-disabled"),
+        null,
+      );
+      await page.locator('[data-mission="kitten-tree"]').click();
+      await page.locator(".finish-game").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Review fixes recover malformed saves and interrupted final actions",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1")),
+          task = data.routines.morning[0];
+        data.routines.morning = [
+          { ...task, done: true },
+          { ...task },
+          { ...task, id: 'bad-"-id' },
+          { ...task, id: "constructor" },
+        ];
+        data.runs = {
+          [task.id]: {
+            taskId: task.id,
+            mission: task.mission,
+            stage: 1,
+            solved: [0, 0, -1, 999, "1"],
+            done: false,
+            freeplay: false,
+          },
+        };
+        data.completed = ["bunny-lunch", "bunny-lunch", "invalid"];
+        data.plays = { "bunny-lunch": -9 };
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      let data = await saved(page);
+      const id = data.routines.morning[0].id;
+      assert.equal(data.routines.morning.length, 1);
+      assert.deepEqual(data.runs[id].solved, [0]);
+      assert.deepEqual(data.completed, ["bunny-lunch"]);
+      assert.equal(data.plays["bunny-lunch"], 1);
+      await page.evaluate((id) => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.runs[id].solved = [0, 1, 2, 3];
+        data.runs[id].done = false;
+        data.runs[id].stage = 1;
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      }, id);
+      await page.reload();
+      data = await saved(page);
+      assert.ok(data.runs[id].done);
+      assert.equal(data.runs[id].stage, 2);
+      assert.equal(data.plays["kitten-tree"], 1);
+      await page.reload();
+      assert.equal((await saved(page)).plays["kitten-tree"], 1);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Review fixes reject track-end taps and reset canceled slider gestures",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      const input = page.locator("[data-complete]").first();
+      await input.scrollIntoViewIfNeeded();
+      const box = await input.boundingBox();
+      await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2);
+      assert.ok(
+        (await saved(page)).routines.morning.every((task) => !task.done),
+      );
+      const cdp = await context.newCDPSession(page),
+        y = box.y + box.height / 2;
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: box.x + 22, y }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: box.x + box.width * 0.65, y }],
+      });
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchCancel",
+        touchPoints: [],
+      });
+      assert.equal(await input.inputValue(), "0");
+      assert.ok(
+        (await saved(page)).routines.morning.every((task) => !task.done),
+      );
+      await input.press("End");
+      await page.locator("[data-hello]").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Review fixes handle completion and editing across local midnight",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.clock.install({ time: new Date("2026-12-16T23:59:58+05:30") });
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.date = "2026-12-16";
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      const old = (await saved(page)).routines.morning[0].id;
+      await page.clock.fastForward(3000);
+      await page.locator(`[data-complete="${old}"]`).press("Enter");
+      let data = await saved(page);
+      assert.equal(data.date, "2026-12-17");
+      assert.ok(data.routines.morning.every((task) => !task.done));
+      assert.equal(data.runs[old], undefined);
+      assert.ok(!(await page.locator("#mission-dialog").isVisible()));
+      await page.locator("#parent-button").press("Enter");
+      await page.clock.fastForward(86400000);
+      await page.locator("#add-task-form button").click();
+      data = await saved(page);
+      assert.equal(data.date, "2026-12-18");
+      assert.equal(data.routines.morning.length, 4);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Review fixes synchronize another tab and prevent unseen-save overwrites",
+    async () => {
+      const { page, context, errors } = await newPage();
+      const other = await context.newPage();
+      await other.goto(base + "/rescue-town/");
+      await other.locator(".task-card").first().waitFor();
+      await other.locator('[data-language="sv"]').click();
+      await page.waitForFunction(() => document.documentElement.lang === "sv");
+      await page.locator("[data-complete]").first().press("Enter");
+      await other.locator(".task-done").waitFor();
+      await other.locator('[data-language="en"]').click();
+      await page.waitForFunction(
+        () =>
+          document.documentElement.lang === "en" &&
+          !document.querySelector("#mission-dialog").open,
+      );
+      const data = await saved(page);
+      assert.ok(data.routines.morning[0].done);
+      // Change storage in the same tab to model an unseen external snapshot.
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.preferences.language = "sv";
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.locator('[data-mode="night"]').click();
+      await page.waitForFunction(() => document.documentElement.lang === "sv");
+      assert.equal((await saved(page)).preferences.language, "sv");
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+
+  await check(
+    "Review fixes keep the first drag active when a second finger touches the game",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.locator("[data-complete]").first().press("Enter");
+      await page.locator("[data-hello]").press("Enter");
+      const cdp = await context.newCDPSession(page);
+      const first = await point(page, '[data-piece="0"]'),
+        second = await point(page, '[data-piece="1"]'),
+        target = await point(page, '[data-target="0"]');
+      const touch = (type, points) =>
+        cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+      await touch("touchStart", [{ id: 1, ...first }]);
+      await touch("touchStart", [
+        { id: 1, ...first },
+        { id: 2, ...second },
+      ]);
+      await touch("touchMove", [
+        { id: 1, ...first },
+        { id: 2, ...target },
+      ]);
+      await touch("touchEnd", [{ id: 1, ...first }]);
+      const id = (await saved(page)).routines.morning[0].id;
+      assert.deepEqual((await saved(page)).runs[id].solved, []);
+      for (let step = 1; step <= 10; step++)
+        await touch("touchMove", [
+          {
+            id: 1,
+            x: first.x + ((target.x - first.x) * step) / 10,
+            y: first.y + ((target.y - first.y) * step) / 10,
+          },
+        ]);
+      await touch("touchEnd", []);
+      assert.deepEqual((await saved(page)).runs[id].solved, [0]);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+
+  await check(
+    "Storage failures preserve the playable session and show a save warning",
+    async () => {
+      const { page, context, errors } = await newPage();
+      const before = await saved(page);
+      await page.evaluate(() => {
+        window.originalStorageWrite = Storage.prototype.setItem;
+        Storage.prototype.setItem = function () {
+          throw new DOMException("Storage full", "QuotaExceededError");
+        };
+      });
+      await page.locator("[data-complete]").first().press("Enter");
+      await page.locator("[data-hello]").waitFor();
+      assert.ok(
+        await page.evaluate(
+          async () =>
+            (await import("./state.js")).state.routines.morning[0].done,
+        ),
+      );
+      assert.equal((await saved(page)).routines.morning[0].done, false);
+      await page.locator(".game-close").click();
+      assert.match(
+        await page.locator("#toast").textContent(),
+        /could not save/,
+      );
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#add-task-form button").click();
+      assert.equal(
+        await page.evaluate(
+          async () =>
+            (await import("./state.js")).state.routines.morning.length,
+        ),
+        before.routines.morning.length + 1,
+      );
+      await page.evaluate(() => {
+        Storage.prototype.setItem = window.originalStorageWrite;
+      });
       assert.deepEqual(errors, []);
       await context.close();
     },

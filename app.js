@@ -1,4 +1,4 @@
-import { AREAS, MISSIONS, missionById } from "./missions.js";
+import { AREAS, MISSIONS, missionById as baseMissionById } from "./missions.js";
 import {
   TASKS,
   MODES,
@@ -13,9 +13,22 @@ import {
   canParade,
   paradeKey,
   cannotSave,
+  reloadState,
+  STORAGE_KEY,
 } from "./state.js";
 import { art, animal, prop, picture, tree, house, COLORS } from "./game/art.js";
 import { createGame } from "./game/engine.js";
+import {
+  t,
+  setLanguage,
+  getLanguage,
+  taskName,
+  areaName,
+  characterName,
+  localizeMission,
+} from "./i18n.js";
+const missionById = (id) => localizeMission(baseMissionById(id));
+setLanguage(state.preferences.language);
 
 const $ = (selector) => document.querySelector(selector);
 const escape = (value) =>
@@ -47,7 +60,11 @@ function narrate(message) {
   try {
     speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(message);
-    utterance.lang = "en-GB";
+    utterance.lang = getLanguage() === "sv" ? "sv-SE" : "en-GB";
+    const voice = speechSynthesis
+      .getVoices()
+      .find((item) => item.lang.toLowerCase().startsWith(getLanguage()));
+    if (voice) utterance.voice = voice;
     utterance.rate = 0.88;
     utterance.pitch = 1.1;
     utterance.volume = 0.85;
@@ -61,7 +78,7 @@ function sound(type = "pop") {
   if (!state.preferences.sound) return;
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === "suspended") audio.resume();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
     const notes =
       type === "success"
         ? [523, 659, 784, 1047]
@@ -97,14 +114,13 @@ function toast(message) {
   toastTimer = setTimeout(() => ($("#toast").hidden = true), 3200);
 }
 function showStorageWarning() {
-  if (cannotSave())
-    toast("This browser could not save your progress. Keep this tab open.");
+  if (cannotSave()) toast(t("savedWarning"));
 }
 
 function townMap() {
   const helped = (area) =>
     state.completed.filter((id) => missionById(id).area === area).length;
-  return `<svg class="town-map" viewBox="0 0 900 705" role="group" aria-label="Rescue Town. Choose a neighborhood to see its missions.">
+  return `<svg class="town-map" viewBox="0 0 900 705" role="group" aria-label="${t("mapDescription")}">
     <defs><pattern id="water-lines" width="75" height="35" patternUnits="userSpaceOnUse"><path d="M12 20h26" stroke="#bfdfdb" stroke-width="3" stroke-linecap="round"/></pattern></defs>
     <path d="M49 110Q90 39 233 73Q341 12 474 65Q644 2 779 90Q887 123 852 265Q917 370 835 462Q907 591 773 645Q621 720 464 661Q261 722 152 630Q15 611 66 468Q-2 341 61 246Q20 173 49 110Z" fill="#e4ebd5"/>
     <path d="M100 265Q275 336 390 247Q505 159 671 266Q835 367 688 440Q571 502 416 449Q289 400 216 503Q170 575 367 599Q553 632 711 539" fill="none" stroke="#ccd5bb" stroke-width="65" stroke-linecap="round"/>
@@ -124,8 +140,8 @@ function townMap() {
     ]
       .map((args) => tree(...args))
       .join("")}
-    ${house(117, 223, 125, "#e5bc8d", "#c78b6a")}${house(369, 198, 148, "#e7b49a", "#b97157", "RESCUE")}${house(652, 207, 115, "#e7ca89", "#bc9865")}
-    ${house(89, 381, 115, "#d6b7cb", "#a48ba9", "CARE")}${house(415, 345, 130, "#cfbc9a", "#9ba58a")}
+    ${house(117, 223, 125, "#e5bc8d", "#c78b6a")}${house(369, 198, 148, "#e7b49a", "#b97157", t("rescueSign"))}${house(652, 207, 115, "#e7ca89", "#bc9865")}
+    ${house(89, 381, 115, "#d6b7cb", "#a48ba9", t("careSign"))}${house(415, 345, 130, "#cfbc9a", "#9ba58a")}
     <g transform="translate(690 344)"><path d="M-20 25V-35H65v60M22-35v42" fill="none" stroke="#ae9570" stroke-width="6"/><rect x="7" y="8" width="31" height="7" rx="3" fill="#dca569"/><path d="M55-35 99 25h-36" fill="none" stroke="#b5bd9d" stroke-width="9"/></g>
     <g transform="translate(710 550)">${house(-50, 12, 115, "#d99878", "#a77457")}<path d="M-77 28h174m-154-16v29m31-29v29m31-29v29m31-29v29m31-29v29" stroke="#d0bb8c" stroke-width="5"/></g>
     <g transform="translate(436 470)"><path d="M-24 34-12-47H12L24 34Z" fill="#dfcfac"/><g class="map-windmill"><path d="M0-21V-76M0-21H55M0-21V34M0-21H-55" stroke="#b89873" stroke-width="11"/><circle cy="-21" r="10" fill="#f1dfb4"/></g></g>
@@ -137,7 +153,7 @@ function townMap() {
     ]
       .map(
         ([x, y, kind]) =>
-          `<g class="map-friend" role="button" tabindex="0" aria-label="Say hello to the ${kind}" data-pet transform="translate(${x} ${y}) scale(.47)">${animal(kind)}</g>`,
+          `<g class="map-friend" role="button" tabindex="0" aria-label="${t("pet", { friend: characterName(kind) })}" data-pet transform="translate(${x} ${y}) scale(.47)">${animal(kind)}</g>`,
       )
       .join("")}
     ${state.completed
@@ -152,14 +168,16 @@ function townMap() {
         ready = readyRuns().some(
           (run) => missionById(run.mission).area === area.id,
         );
-      return `<g class="town-pin ${ready ? "pin-ready" : ""}" transform="translate(${area.x} ${area.y - 67})" role="button" tabindex="0" data-area="${area.id}" aria-label="${area.name}. ${done} of 5 missions completed${ready ? ". Rescue ready" : ""}"><ellipse cy="43" rx="21" ry="5" fill="#32554a" opacity=".13"/><path d="M0 39Q-37 3-30-15Q-18-45 12-30Q43-16 20 14Z" fill="${ready ? "#ed805a" : "#fff8e9"}" stroke="${ready ? "#ed805a" : "#d9deca"}" stroke-width="2"/><g transform="translate(0 -2) scale(.34)">${art(area.icon)}</g>${done ? `<circle cx="25" cy="-24" r="12" fill="#699e7f"/><path d="m19-24 4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` : ""}</g>`;
+      return `<g class="town-pin ${ready ? "pin-ready" : ""}" transform="translate(${area.x} ${area.y - 67})" role="button" tabindex="0" data-area="${area.id}" aria-label="${t("areaProgress", { area: areaName(area), done, ready: ready ? t("readySuffix") : "" })}"><ellipse cy="43" rx="21" ry="5" fill="#32554a" opacity=".13"/><path d="M0 39Q-37 3-30-15Q-18-45 12-30Q43-16 20 14Z" fill="${ready ? "#ed805a" : "#fff8e9"}" stroke="${ready ? "#ed805a" : "#d9deca"}" stroke-width="2"/><g transform="translate(0 -2) scale(.34)">${art(area.icon)}</g>${done ? `<circle cx="25" cy="-24" r="12" fill="#699e7f"/><path d="m19-24 4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` : ""}</g>`;
     }).join("")}
     <g class="map-cloud" transform="translate(45 60)">${prop("cloud")}</g><g class="map-cloud cloud-two" transform="translate(827 70) scale(.8)">${prop("cloud")}</g>
   </svg>`;
 }
 
 function render() {
+  clearTimeout(parentHold);
   ensureDay();
+  setLanguage(state.preferences.language);
   const tasks = state.routines[state.mode],
     done = tasks.filter((task) => task.done).length,
     ready = readyRuns();
@@ -170,18 +188,19 @@ function render() {
     0,
   );
   $("#app").innerHTML = `<header class="site-header">
-    <a class="brand" href="./" aria-label="Rescue Town home"><img src="./assets/icon.svg" width="43" height="43" alt=""><span>rescue<span>town</span><i></i></span></a>
-    <nav class="header-nav" aria-label="Game navigation"><button class="nav-button active" id="routine-tab">My routine</button><button class="nav-button" id="explore-town">${icon("map")} Explore town</button></nav>
-    <div class="header-actions"><button class="icon-button" id="sound-toggle" aria-label="${state.preferences.sound ? "Mute sounds" : "Turn sounds on"}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button><button class="icon-button" id="parent-button" aria-label="Grown-ups. Hold to open, or press Enter." title="Grown-ups · hold to open">${icon("gear")}</button></div>
+    <a class="brand" href="./" aria-label="${t("home")}"><img src="./assets/icon.svg" width="43" height="43" alt=""><span>rescue<span>town</span><i></i></span></a>
+    <nav class="header-nav" aria-label="${t("navigation")}"><button class="nav-button active" id="routine-tab">${t("myRoutine")}</button><button class="nav-button" id="explore-town">${icon("map")} ${t("exploreTown")}</button></nav>
+    <div class="language-switch" role="group" aria-label="${t("language")}"><button data-language="en" aria-pressed="${getLanguage() === "en"}" lang="en" aria-label="English">EN</button><button data-language="sv" aria-pressed="${getLanguage() === "sv"}" lang="sv" aria-label="Svenska">SV</button></div>
+    <div class="header-actions"><button class="icon-button" id="sound-toggle" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button><button class="icon-button" id="parent-button" aria-label="${t("grownupsAccess")}" title="${t("grownupsHold")}">${icon("gear")}</button></div>
   </header>
   <main class="dashboard">
-    <section class="town-side" aria-label="Your rescue town">
-      <div class="welcome"><div><div class="eyebrow"><span class="tiny-sun">✳</span> A new day, a little adventure</div><h1>${state.mode === "night" ? "Good evening," : state.mode === "anytime" ? "Ready to help," : "Good morning,"}<br><em>little helper.</em></h1></div><div class="town-score">${picture("star")}<div><strong>${total}</strong><span>happy rescues</span></div></div></div>
-      <div class="map-wrap">${townMap()}<button class="map-caption" id="all-missions">${icon("map")} 50 little adventures to discover</button></div>
-      <div class="next-adventure">${nextMission ? `<div class="adventure-portrait" style="--portrait:${nextMission.color}">${picture(nextMission.character)}</div><div class="adventure-copy"><span class="eyebrow">Your next adventure</span><h2>${escape(nextMission.title)}</h2><p>Finish <strong>${escape(taskByType(next.type).name.toLowerCase())}</strong> to lend a hand.</p></div><span class="small-lock" aria-label="Complete the task to unlock">${lockIcon}</span>` : ready.length ? `<div class="adventure-portrait">${picture("heart")}</div><div class="adventure-copy"><span class="eyebrow">Your friends are waiting</span><h2>${ready.length === 1 ? "One rescue is ready" : ready.length + " rescues are ready"}</h2><p>Pick up where you left off.</p></div><button class="primary compact" id="continue-ready">Let’s help</button>` : `<div class="adventure-portrait">${picture("star")}</div><div class="adventure-copy"><h2>${tasks.length ? "You made a little difference." : "What shall we do today?"}</h2><p>${tasks.length ? "Your town is a happier place." : "Grown-ups can add tasks with the gear button."}</p></div>`}</div>
+    <section class="town-side" aria-label="${t("yourTown")}">
+      <div class="welcome"><div><div class="eyebrow"><span class="tiny-sun">✳</span> ${t("newDay")}</div><h1>${state.mode === "night" ? t("nightGreeting") : state.mode === "anytime" ? t("anytimeGreeting") : t("morningGreeting")}<br><em>${t("littleHelper")}</em></h1></div><div class="town-score">${picture("star")}<div><strong>${total}</strong><span>${t("happyRescues")}</span></div></div></div>
+      <div class="map-wrap">${townMap()}<button class="map-caption" id="all-missions">${icon("map")} ${t("discover")}</button></div>
+      <div class="next-adventure">${nextMission ? `<div class="adventure-portrait" style="--portrait:${nextMission.color}">${picture(nextMission.character)}</div><div class="adventure-copy"><span class="eyebrow">${t("nextAdventure")}</span><h2>${escape(nextMission.title)}</h2><p>${escape(t("finishToHelp", { task: taskName(next.type).toLowerCase() }))}</p></div><span class="small-lock" aria-label="${t("unlockTask")}">${lockIcon}</span>` : ready.length ? `<div class="adventure-portrait">${picture("heart")}</div><div class="adventure-copy"><span class="eyebrow">${t("friendsWaiting")}</span><h2>${ready.length === 1 ? t("readyOne") : t("readyMany", { count: ready.length })}</h2><p>${t("pickUp")}</p></div><button class="primary compact" id="continue-ready">${t("letsHelp")}</button>` : `<div class="adventure-portrait">${picture("star")}</div><div class="adventure-copy"><h2>${tasks.length ? t("madeDifference") : t("whatToday")}</h2><p>${tasks.length ? t("happierTown") : t("addWithGear")}</p></div>`}</div>
       ${
         ready.length
-          ? `<div class="ready-strip"><span>Ready to rescue</span>${ready
+          ? `<div class="ready-strip"><span>${t("readyRescue")}</span>${ready
               .slice(0, 5)
               .map(
                 (run) =>
@@ -191,22 +210,22 @@ function render() {
           : ""
       }
     </section>
-    <aside class="routine-side" aria-label="Routine checklist">
-      <div class="routine-heading"><span class="eyebrow">Little steps, big help</span><h2>My little routine</h2><p>Do a little task. Go on an adventure.</p></div>
-      <div class="routine-tabs" role="group" aria-label="Choose routine">${Object.entries(
+    <aside class="routine-side" aria-label="${t("checklist")}">
+      <div class="routine-heading"><span class="eyebrow">${t("littleSteps")}</span><h2>${t("littleRoutine")}</h2><p>${t("routineHint")}</p></div>
+      <div class="routine-tabs" role="group" aria-label="${t("chooseRoutine")}">${Object.keys(
         MODES,
       )
         .map(
-          ([key, label]) =>
-            `<button data-mode="${key}" aria-pressed="${state.mode === key}"><span aria-hidden="true">${key === "morning" ? "☀" : key === "night" ? "☾" : "✳"}</span>${label}</button>`,
+          (key) =>
+            `<button data-mode="${key}" aria-pressed="${state.mode === key}"><span aria-hidden="true">${key === "morning" ? "☀" : key === "night" ? "☾" : "✳"}</span>${t(key)}</button>`,
         )
         .join("")}</div>
-      <div class="routine-progress"><span>${done} of ${tasks.length} tasks done</span><span>${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span><div class="progress-track"><span style="width:${tasks.length ? (done / tasks.length) * 100 : 0}%"></span></div></div>
-      <div class="task-list">${tasks.map((task, index) => taskCard(task, index)).join("") || `<div class="empty-routine">${picture("picnic")}<h3>A little room for anything</h3><p>Hold the gear to add up to ten tasks.</p><button class="secondary" id="empty-edit">Add a task</button></div>`}</div>
-      <div class="routine-bottom"><span class="routine-stamp">${icon("check")}</span><p>Every little step helps<br>someone in Rescue Town.</p></div>
+      <div class="routine-progress"><span>${t("tasksDone", { done, total: tasks.length })}</span><span>${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span><div class="progress-track"><span style="width:${tasks.length ? (done / tasks.length) * 100 : 0}%"></span></div></div>
+      <div class="task-list">${tasks.map((task, index) => taskCard(task, index)).join("") || `<div class="empty-routine">${picture("picnic")}<h3>${t("roomAnything")}</h3><p>${t("holdTen")}</p><button class="secondary" id="empty-edit">${t("addTask")}</button></div>`}</div>
+      <div class="routine-bottom"><span class="routine-stamp">${icon("check")}</span><p>${t("everyStep")}<br>${t("someoneTown")}</p></div>
     </aside>
   </main>
-  <footer class="site-footer"><span>Made for little hands & big hearts.</span><button id="grownups-link">Grown-ups · hold the gear</button></footer>`;
+  <footer class="site-footer"><span>${t("madeFor")}</span><button id="grownups-link">${t("grownupsFooter")}</button></footer>`;
   bindHome();
   showStorageWarning();
 }
@@ -214,11 +233,22 @@ function taskCard(task, index) {
   const info = taskByType(task.type),
     mission = missionById(task.mission),
     run = state.runs[task.id];
-  return `<article class="task-card ${task.done ? "task-done" : ""}" data-task="${task.id}"><div class="task-top"><span class="task-emoji" aria-hidden="true">${info.icon}</span><div><h3>${escape(info.name)}</h3><p>${task.done ? (run?.done ? "You helped a friend!" : "Your rescue is ready") : `Task ${index + 1}`}</p></div>${task.done ? `<span class="task-check" aria-label="Task completed">${icon("check")}</span>` : ""}</div>
+  return `<article class="task-card ${task.done ? "task-done" : ""}" data-task="${task.id}">
+    <div class="task-top"><span class="task-number" aria-label="${t("taskNumber", { number: index + 1 })}">${index + 1}</span><h3>${escape(taskName(task))}</h3>${task.done ? `<span class="task-check" aria-label="${t("taskCompleted")}">${icon("check")}</span>` : ""}</div>
     <div class="task-mission"><span class="mission-mini" style="background:${mission.color}44">${picture(mission.character)}</span><span>${escape(mission.title)}</span>${task.done ? icon("play") : lockIcon}</div>
-    ${task.done ? `<button class="rescue-button ${run?.done ? "rescue-complete" : ""}" data-open-run="${task.id}">${run?.done ? "See your happy ending" : run?.stage ? "Continue rescue" : "Let’s help!"} ${icon(run?.done ? "check" : "play")}</button>` : `<div class="task-slider"><span>Slide when done</span><input type="range" min="0" max="100" value="0" aria-label="Complete ${escape(info.name)} and unlock ${escape(mission.title)}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${icon("check")}</span></div>`}</article>`;
+    ${task.done ? `<button class="rescue-button ${run?.done ? "rescue-complete" : ""}" data-open-run="${task.id}">${run?.done ? t("seeEnding") : run?.stage ? t("continueRescue") : t("letsHelp")} ${icon(run?.done ? "check" : "play")}</button>` : `<div class="task-slider"><span>${t("slideDone")}</span><input type="range" min="0" max="100" value="0" aria-label="${escape(t("completeUnlock", { task: taskName(task), mission: mission.title }))}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${info.icon}</span></div>`}
+  </article>`;
 }
 function bindHome() {
+  document.querySelectorAll("[data-language]").forEach(
+    (button) =>
+      (button.onclick = () => {
+        window.speechSynthesis?.cancel();
+        state.preferences.language = button.dataset.language;
+        save();
+        render();
+      }),
+  );
   document.querySelectorAll("[data-mode]").forEach(
     (button) =>
       (button.onclick = () => {
@@ -229,32 +259,61 @@ function bindHome() {
       }),
   );
   document.querySelectorAll("[data-complete]").forEach((input) => {
+    let pointer = null,
+      keyboard = false;
+    const reset = () => {
+      pointer = null;
+      input.value = 0;
+      input.parentElement.style.setProperty("--progress", "0");
+    };
     const complete = () => {
       if (!input.isConnected) return;
       const run = finishTask(input.dataset.complete);
-      sound("success");
       render();
-      if (run) launch(run);
+      if (run) {
+        sound("success");
+        launch(run);
+      } else toast(t("freshDay"));
+    };
+    input.onpointerdown = (event) => {
+      keyboard = false;
+      const bounds = input.getBoundingClientRect();
+      const thumb = parseFloat(
+        getComputedStyle(input.parentElement).getPropertyValue("--thumb-size"),
+      );
+      if (pointer !== null || event.clientX - bounds.left > thumb + 6) {
+        event.preventDefault();
+        return;
+      }
+      pointer = event.pointerId;
+      input.setPointerCapture(pointer);
     };
     input.oninput = () => {
-      input.parentElement.style.setProperty("--slide", input.value + "%");
-      if (+input.value >= 96) complete();
+      input.parentElement.style.setProperty(
+        "--progress",
+        String(+input.value / 100),
+      );
+      if (keyboard && +input.value >= 96) complete();
     };
-    input.onpointerup = () => {
-      if (input.isConnected && +input.value < 96) {
-        input.value = 0;
-        input.parentElement.style.setProperty("--slide", "0%");
-      }
+    input.onpointerup = (event) => {
+      if (event.pointerId !== pointer) return;
+      if (+input.value >= 96) {
+        pointer = null;
+        complete();
+      } else reset();
     };
-    input.onpointercancel = input.onpointerup;
+    input.onpointercancel = (event) => {
+      if (event.pointerId === pointer) reset();
+    };
     input.onkeydown = (event) => {
+      keyboard = true;
       if (event.key === "Enter") {
         event.preventDefault();
         complete();
       }
     };
-    input.onchange = () => {
-      if (+input.value >= 96) complete();
+    input.onblur = () => {
+      if (input.isConnected) reset();
     };
   });
   document.querySelectorAll("[data-open-run]").forEach(
@@ -297,11 +356,9 @@ function bindHome() {
     render();
   };
   $("#continue-ready")?.addEventListener("click", () => launch(readyRuns()[0]));
-  $("#empty-edit")?.addEventListener("click", () =>
-    toast("Hold the gear in the top corner for grown-up settings."),
-  );
+  $("#empty-edit")?.addEventListener("click", () => toast(t("parentHint")));
   $("#grownups-link").onclick = () => {
-    toast("Hold the gear for one second. Keyboard users can press Enter.");
+    toast(t("parentKeyboardHint"));
     $("#parent-button").focus();
   };
   const button = $("#parent-button");
@@ -321,7 +378,7 @@ function bindHome() {
   };
   button.onpointerup = () => {
     clearHold();
-    if (!parentOpened) toast("Hold a little longer for grown-up settings.");
+    if (!parentOpened) toast(t("holdLonger"));
   };
   button.onpointercancel = clearHold;
   button.onclick = (event) => {
@@ -348,16 +405,18 @@ function launch(run) {
   });
 }
 function openTown(areaId = "all") {
+  if (ensureDay()) render();
   const area = AREAS.find((item) => item.id === areaId),
     missions = area
       ? MISSIONS.filter((mission) => mission.area === area.id)
       : MISSIONS;
   const dialog = $("#town-dialog");
-  dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">${state.completed.length} of 50 adventures helped</span><h2 id="town-title">${area ? area.name : "Explore Rescue Town"}</h2></div><button class="icon-button" data-close>${icon("close")}</button></div>
-    <div class="area-tabs"><button data-filter="all" class="${area ? "" : "chosen"}">All places</button>${AREAS.map((item) => `<button data-filter="${item.id}" class="${area?.id === item.id ? "chosen" : ""}">${item.name}</button>`).join("")}</div>
-    <p class="town-instruction">${state.preferences.freeplay ? "Play together is on. Choose any adventure." : "Finish a routine task to unlock its rescue. Completed rescues stay here to revisit."}</p>
+  dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">${t("adventuresDone", { done: state.completed.length })}</span><h2 id="town-title">${area ? areaName(area) : t("exploreTown")}</h2></div><button class="icon-button" data-close aria-label="${t("close")}">${icon("close")}</button></div>
+    <div class="area-tabs"><button data-filter="all" class="${area ? "" : "chosen"}">${t("allPlaces")}</button>${AREAS.map((item) => `<button data-filter="${item.id}" class="${area?.id === item.id ? "chosen" : ""}">${areaName(item)}</button>`).join("")}</div>
+    <p class="town-instruction">${state.preferences.freeplay ? t("freeplayHint") : t("lockedHint")}</p>
     <div class="mission-grid">${missions
-      .map((mission) => {
+      .map((baseMission) => {
+        const mission = localizeMission(baseMission);
         const run =
           Object.values(state.runs).find(
             (item) =>
@@ -367,8 +426,8 @@ function openTown(areaId = "all") {
             (item) => item.mission === mission.id && item.done,
           );
         const complete = state.completed.includes(mission.id),
-          available = !!run || state.preferences.freeplay;
-        return `<button class="mission-tile ${available ? "" : "locked"}" data-mission="${mission.id}" ${available ? "" : 'aria-disabled="true"'}><div class="mission-tile-art" style="--tile:${mission.color}">${picture(mission.character)}${complete ? `<span class="tile-check">${icon("check")}</span>` : available ? `<span class="tile-play">${icon("play")}</span>` : lockIcon}</div><strong>${escape(mission.title)}</strong><span>${run && !run.done ? "Ready to rescue" : complete ? "Happy ending" : state.preferences.freeplay ? "Let’s play" : "Task unlock"}</span></button>`;
+          available = !!run || complete || state.preferences.freeplay;
+        return `<button class="mission-tile ${available ? "" : "locked"}" data-mission="${mission.id}" ${available ? "" : 'aria-disabled="true"'}><div class="mission-tile-art" style="--tile:${mission.color}">${picture(mission.character)}${complete ? `<span class="tile-check">${icon("check")}</span>` : available ? `<span class="tile-play">${icon("play")}</span>` : lockIcon}</div><strong>${escape(mission.title)}</strong><span>${run && !run.done ? t("readyRescue") : complete ? t("happyEnding") : state.preferences.freeplay ? t("letsPlay") : t("taskUnlock")}</span></button>`;
       })
       .join("")}</div>`;
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
@@ -390,32 +449,49 @@ function openTown(areaId = "all") {
         if (pending) launch(pending);
         else if (state.preferences.freeplay) launch(openPractice(id));
         else if (completed) launch(completed);
-        else
-          toast(
-            "This adventure opens when its routine task is done. Grown-ups can also turn on Play together.",
-          );
+        else if (state.completed.includes(id))
+          launch({
+            taskId: "ending-" + id,
+            mission: id,
+            done: true,
+            stage: 2,
+            solved: [],
+            freeplay: false,
+          });
+        else toast(t("lockedToast"));
       }),
   );
   if (!dialog.open) dialog.showModal();
 }
 function openParents() {
+  if (ensureDay()) render();
+  const editorDate = state.date;
+  const editorCurrent = () => {
+    if (ensureDay() || state.date !== editorDate) {
+      render();
+      openParents();
+      toast(t("freshDay"));
+      return false;
+    }
+    return true;
+  };
   const dialog = $("#parent-dialog"),
     tasks = state.routines[state.mode];
-  dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">A little help from you</span><h2 id="parent-title">Grown-ups</h2></div><button class="icon-button" data-close>${icon("close")}</button></div>
-    <label class="setting-toggle"><span><strong>Play together</strong><small>Open all 50 missions for free play.</small></span><input type="checkbox" id="freeplay" ${state.preferences.freeplay ? "checked" : ""}></label>
-    <div class="editor-heading"><h3>Edit ${MODES[state.mode].toLowerCase()} routine</h3><span>${tasks.length} / 10 tasks</span></div>
-    <p class="editor-note">Each task gets its own mission. Repeated tasks are welcome. Morning and bedtime refresh each day. Any-time stays until you clear it.</p>
-    <div class="edit-list">${tasks.map((task, index) => `<div class="edit-task"><span class="edit-task-name">${taskByType(task.type).icon} ${escape(taskByType(task.type).name)}</span><div class="edit-controls"><button data-up="${task.id}" aria-label="Move task ${index + 1} up" ${index === 0 ? "disabled" : ""}>↑</button><button data-undo="${task.id}" ${task.done ? "" : "disabled"}>Undo</button><button data-remove="${task.id}" aria-label="Remove task ${index + 1}">${icon("close")}</button></div><label>Rescue mission<select data-assign="${task.id}" ${task.done ? "disabled" : ""}>${MISSIONS.map((mission) => `<option value="${mission.id}" ${mission.id === task.mission ? "selected" : ""}>${escape(mission.title)}</option>`).join("")}</select></label></div>`).join("")}</div>
-    <form id="add-task-form"><label for="task-type">Add a task</label><div class="add-task-row"><select id="task-type">${TASKS.map((task) => `<option value="${task.id}">${task.icon} ${escape(task.name)}</option>`).join("")}</select><button class="primary" ${tasks.length >= 10 ? "disabled" : ""}>${icon("plus")} Add</button></div></form>
-    <div class="parent-bottom"><button class="secondary" id="clear-routine">Clear this routine</button><button class="primary" data-close>Done</button></div><p class="save-note">Progress saves in this browser on this device.</p>`;
+  dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">${t("littleHelp")}</span><h2 id="parent-title">${t("grownups")}</h2></div><button class="icon-button" data-close aria-label="${t("close")}">${icon("close")}</button></div>
+    <label class="setting-toggle"><span><strong>${t("playTogether")}</strong><small>${t("openFifty")}</small></span><input type="checkbox" id="freeplay" ${state.preferences.freeplay ? "checked" : ""}></label>
+    <div class="editor-heading"><h3>${t("editRoutine", { mode: t(state.mode).toLowerCase() })}</h3><span>${t("taskLimit", { count: tasks.length })}</span></div>
+    <p class="editor-note">${t("editorHint")}</p>
+    <div class="edit-list">${tasks.map((task, index) => `<div class="edit-task"><span class="edit-task-name">${taskByType(task.type).icon} ${escape(taskName(task))}</span><div class="edit-controls"><button data-up="${task.id}" aria-label="${t("moveUp", { number: index + 1 })}" ${index === 0 ? "disabled" : ""}>↑</button><button data-undo="${task.id}" ${task.done ? "" : "disabled"}>${t("undo")}</button><button data-remove="${task.id}" aria-label="${t("removeTask", { number: index + 1 })}">${icon("close")}</button></div><label>${t("rescueMission")}<select data-assign="${task.id}" ${task.done ? "disabled" : ""}>${MISSIONS.map((mission) => `<option value="${mission.id}" ${mission.id === task.mission ? "selected" : ""}>${escape(localizeMission(mission).title)}</option>`).join("")}</select></label></div>`).join("")}</div>
+    <form id="add-task-form"><label for="task-type">${t("addTask")}</label><div class="add-task-row"><select id="task-type">${TASKS.map((task) => `<option value="${task.id}">${task.icon} ${escape(taskName(task))}</option>`).join("")}</select><button class="primary" ${tasks.length >= 10 ? "disabled" : ""}>${icon("plus")} ${t("add")}</button></div></form>
+    <div class="parent-bottom"><button class="secondary" id="clear-routine">${t("clearRoutine")}</button><button class="primary" data-close>${t("done")}</button></div><p class="save-note">${t("saveNote")}</p>`;
   dialog.querySelectorAll("[data-close]").forEach(
     (button) =>
       (button.onclick = () => {
         dialog.close();
-        render();
       }),
   );
   $("#freeplay").onchange = (event) => {
+    if (!editorCurrent()) return;
     state.preferences.freeplay = event.target.checked;
     save();
     sound("select");
@@ -423,6 +499,7 @@ function openParents() {
   dialog.querySelectorAll("[data-up]").forEach(
     (button) =>
       (button.onclick = () => {
+        if (!editorCurrent()) return;
         const index = tasks.findIndex((task) => task.id === button.dataset.up);
         if (index > 0)
           [tasks[index - 1], tasks[index]] = [tasks[index], tasks[index - 1]];
@@ -433,6 +510,7 @@ function openParents() {
   dialog.querySelectorAll("[data-remove]").forEach(
     (button) =>
       (button.onclick = () => {
+        if (!editorCurrent()) return;
         state.routines[state.mode] = tasks.filter(
           (task) => task.id !== button.dataset.remove,
         );
@@ -443,6 +521,7 @@ function openParents() {
   dialog.querySelectorAll("[data-undo]").forEach(
     (button) =>
       (button.onclick = () => {
+        if (!editorCurrent()) return;
         const task = tasks.find((item) => item.id === button.dataset.undo);
         task.done = false;
         delete state.runs[task.id];
@@ -453,6 +532,7 @@ function openParents() {
   dialog.querySelectorAll("[data-assign]").forEach(
     (select) =>
       (select.onchange = () => {
+        if (!editorCurrent()) return;
         const task = tasks.find((item) => item.id === select.dataset.assign);
         if (!task.done && missionById(select.value)) {
           task.mission = select.value;
@@ -462,24 +542,21 @@ function openParents() {
   );
   $("#add-task-form").onsubmit = (event) => {
     event.preventDefault();
+    if (!editorCurrent()) return;
     if (addTask(state.mode, $("#task-type").value)) {
       sound("pop");
       openParents();
-    } else toast("This routine already has ten tasks.");
+    } else toast(t("tenAlready"));
   };
   $("#clear-routine").onclick = () => {
+    if (!editorCurrent()) return;
     if (!tasks.length) return;
-    if (
-      !window.confirm(
-        "Clear the tasks in this routine? Unfinished unlocked rescues will still be available.",
-      )
-    )
-      return;
+    if (!window.confirm(t("clearConfirm"))) return;
+    if (!editorCurrent()) return;
     state.routines[state.mode] = [];
     save();
     openParents();
   };
-  dialog.oncancel = () => render();
   if (!dialog.open) dialog.showModal();
 }
 function showParade() {
@@ -488,7 +565,7 @@ function showParade() {
   save();
   sound("success");
   const dialog = $("#parade-dialog");
-  dialog.innerHTML = `<div class="parade-content"><span class="eyebrow">Every little step made a difference</span><h2 id="parade-title">Hooray, little helper!</h2><p>Your routine is done. Your friends are here to say thank you.</p><svg viewBox="0 0 850 350" aria-label="Your animal friends celebrate in a parade"><path d="M0 290H850" stroke="#c6dbb9" stroke-width="60"/>${Array.from({ length: 10 }, (_, i) => `<g transform="translate(${50 + i * 84} ${45 + (i % 3) * 30}) scale(.32)">${prop(i % 2 ? "balloon" : "star", COLORS[i % 4])}</g>`).join("")}<g class="parade-friends">${["cat", "dog", "bunny", "bear", "duck", "pony", "turtle"].map((kind, i) => `<g transform="translate(${60 + i * 119} 240) scale(1.2)"><g class="parade-dancer" style="--delay:${i * 0.13}s">${animal(kind)}</g></g>`).join("")}</g></svg><button class="primary" id="parade-finish">Back to my town</button></div>`;
+  dialog.innerHTML = `<div class="parade-content"><span class="eyebrow">${t("paradeEyebrow")}</span><h2 id="parade-title">${t("hooray")}</h2><p>${t("paradeMessage")}</p><svg viewBox="0 0 850 350" aria-label="${t("paradeDescription")}"><path d="M0 290H850" stroke="#c6dbb9" stroke-width="60"/>${Array.from({ length: 10 }, (_, i) => `<g transform="translate(${50 + i * 84} ${45 + (i % 3) * 30}) scale(.32)">${prop(i % 2 ? "balloon" : "star", COLORS[i % 4])}</g>`).join("")}<g class="parade-friends">${["cat", "dog", "bunny", "bear", "duck", "pony", "turtle"].map((kind, i) => `<g transform="translate(${60 + i * 119} 240) scale(1.2)"><g class="parade-dancer" style="--delay:${i * 0.13}s">${animal(kind)}</g></g>`).join("")}</g></svg><button class="primary" id="parade-finish">${t("backTown")}</button></div>`;
   $("#parade-finish").onclick = () => dialog.close();
   dialog.showModal();
 }
@@ -496,16 +573,30 @@ const lockIcon =
   '<svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2"/></svg>';
 
 document.addEventListener("visibilitychange", () => {
+  if (document.hidden) clearTimeout(parentHold);
   if (!document.hidden && !game && ensureDay()) render();
 });
+window.addEventListener("blur", () => clearTimeout(parentHold));
 $("#parent-dialog").addEventListener("close", () => {
   render();
   if (canParade()) showParade();
 });
+function synchronize() {
+  clearTimeout(parentHold);
+  game?.destroy();
+  game = null;
+  window.speechSynthesis?.cancel();
+  reloadState();
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  render();
+  toast(t("changedTab"));
+}
 window.addEventListener("storage", (event) => {
-  if (event.key === "rescue-town-v1")
-    toast(
-      "Progress changed in another tab. Reload this tab to continue with the latest save.",
-    );
+  if (event.key === STORAGE_KEY || event.key === null) synchronize();
 });
+window.addEventListener("rescue-town-sync", synchronize);
+setInterval(() => {
+  if (!document.hidden && !game && !$("#parent-dialog").open && ensureDay())
+    render();
+}, 30000);
 render();

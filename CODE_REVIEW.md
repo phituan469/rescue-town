@@ -1,0 +1,70 @@
+# Rescue Town code review — 16 December 2026
+
+The review covers the published first version at `d92756c` and the changes in
+this update. It includes all application modules, the 50 mission definitions,
+SVG interactions, saved-state handling, routine editing, language and speech,
+keyboard/touch input, responsive styles, and the GitHub Pages entry points.
+
+The initial game had a compact, buildless structure with a useful separation
+between routine state and game input. The principal risks were at lifecycle
+boundaries: history cleanup, midnight, interrupted saves, another tab updating
+progress, and a second pointer joining a gesture.
+
+| Priority | Finding in the first version                                                                                                                                                                                                                                    | Resolution in this update                                                                                                                                                                                   |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1       | History cleanup could remove a completed run still attached to an Any-time task. The task's completed button then had nothing to open. Older completed missions also became locked when their last detailed run was removed.                                    | Preserve runs referenced by current tasks. Allow a historical completed mission to open its ending from the permanent completion record.                                                                    |
+| P1       | A storage event displayed a warning while allowing the stale tab to keep writing its old copy, overwriting the other tab's progress.                                                                                                                            | Apply incoming state, cancel stale game callbacks, close stale dialogs, and refresh the interface. Check the stored snapshot immediately before writing so an unseen save wins over a stale local mutation. |
+| P2       | Completing a task after local midnight could mark yesterday's task before the date refresh. An editor opened before midnight could mutate stale task arrays afterward.                                                                                          | Refresh the date before completion and editor mutations, reject stale task IDs, refresh visible idle sessions, and retain unfinished rescues.                                                               |
+| P2       | Duplicate or out-of-range solved indices, duplicate task IDs, unsafe IDs, non-boolean completion flags, and invalid counters could survive loading. An interruption between the final-action save and the completion save could leave a solved game unfinished. | Normalize the stored schema, bound and deduplicate progress, repair task/run relationships, recover fully solved legacy runs, and save the final action with completion in one write.                       |
+| P2       | A tap near the far end of a native range control could finish a real-world task immediately. The visible knob and native thumb used different sizes.                                                                                                            | Require pointer gestures to start at the handle, finish on release, reset canceled gestures, preserve keyboard completion, and share thumb dimensions and progress positioning.                             |
+| P2       | Drag records stored a pointer ID but movement and release did not check it. A second finger could move or end another finger's gesture.                                                                                                                         | Match movement, release, and cancellation to the initiating pointer, including wash and guide activities.                                                                                                   |
+| P2       | Guide missions declared four actions while their route required five. Their checkpoint touch areas were only a few pixels across at phone size.                                                                                                                 | Declare five actions in mission data, reuse the common progress/completion path, and enlarge invisible checkpoint and vehicle touch areas.                                                                  |
+| P2       | Replacing the mission screen lost keyboard focus. Cleared patches could remain keyboard stops. Several close buttons lacked accessible names.                                                                                                                   | Focus the next meaningful control, remove solved patches from the tab order, and translate explicit accessible names for dialog and game controls.                                                          |
+| P3       | Responsive slider styles repeatedly overrode earlier sizes. The local character-name table duplicated information needed for translation. Parent-dialog closing rendered the home screen twice.                                                                 | Consolidate the slider rules, use the language catalog for character names, and keep rendering in the dialog's close handler. Remove the unused routine-label variable.                                     |
+
+Saved progress retains the `rescue-town-v1` storage key and stable task and
+mission IDs. Language is an additional preference. English remains the default
+for existing saves without that preference. Morning/Bedtime refresh each local
+day, while Any-time and unfinished unlocked rescues retain their established
+behavior. Temporary storage failures keep the current session usable and show
+the existing warning that progress could not be saved.
+
+## Code quality and security
+
+The game uses a fixed catalog of mission IDs and props. User-facing labels are
+escaped before insertion into markup, and loaded task/run IDs are restricted to
+the generated identifier format. Saved data is normalized to known fields.
+State changes stay in the existing state module, and both languages share the
+same mission logic and artwork. The language catalog keeps English and Swedish
+entries together, and the Swedish mission table is checked against all 50 IDs.
+
+The snapshot guard protects against an unseen update immediately before a save.
+Browser local storage remains a per-device mechanism. This project does not
+provide cross-device accounts or synchronization.
+
+## Verification
+
+The regression suite covers all 50 missions in English and Swedish, task/mission
+identity, out-of-order completion, repeated tasks and ten-item limits, saved
+progress, editor changes, all routine modes, celebration timing, touch sliding,
+dragging, cancellation, two-finger input, keyboard focus, daily rollover, history
+cleanup, malformed saves, storage failures, and multiple tabs. Phone layouts at
+320/390 pixels, a tablet layout, and a desktop layout are inspected. Results and
+screenshots are generated under the ignored `test-results` folder.
+
+The full Chromium regression run passed all 14 groups, including playthroughs
+of all 50 missions in each language. Final focused checks cover the Swedish
+whole-routine celebration, corrupt identifier recovery, and minimum phone
+checkpoint touch areas. The published app is checked after deployment.
+
+## Planned presentation work
+
+Mission endings currently use the first version's shared happy-ending scene.
+The short character-specific outcomes and consistent thank-you sequence are
+documented as planned work in [BACKLOG.md](BACKLOG.md). Some mission stories
+currently share general-purpose props and scenery; staging those outcomes
+includes aligning those scenes with their stories.
+
+Browser tests verify the selected speech language and prompt text. Audible
+voice quality and physical iPhone/Safari/VoiceOver behavior require checks on
+the user's device.

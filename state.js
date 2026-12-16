@@ -17,11 +17,23 @@ export const MODES = {
   night: "Bedtime",
   anytime: "Any-time",
 };
-const KEY = "rescue-town-v1";
-const localDay = () => new Date().toLocaleDateString("en-CA");
+export const STORAGE_KEY = "rescue-town-v1";
+export function localDay() {
+  const date = new Date();
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
 const validTask = (type) => TASKS.some((task) => task.id === type);
+const validId = (id) =>
+  typeof id === "string" && /^(task|play|old)-[a-zA-Z0-9-]{1,100}$/.test(id);
+const record = (value) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value : {};
 let storageFailed = false;
 let needsDefaults = false;
+let savedSnapshot = null;
 
 function freshState() {
   return {
@@ -34,13 +46,15 @@ function freshState() {
     completed: [],
     plays: {},
     parades: [],
-    preferences: { sound: true, freeplay: false },
+    preferences: { sound: true, freeplay: false, language: "en" },
   };
 }
 function load() {
   let saved;
+  needsDefaults = false;
   try {
-    saved = JSON.parse(localStorage.getItem(KEY));
+    savedSnapshot = localStorage.getItem(STORAGE_KEY);
+    saved = JSON.parse(savedSnapshot);
   } catch {
     saved = null;
   }
@@ -48,67 +62,144 @@ function load() {
     needsDefaults = true;
     return freshState();
   }
-  const result = { ...freshState(), ...saved };
+  const result = freshState();
+  result.date =
+    typeof saved.date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(saved.date) &&
+    Number.isFinite(Date.parse(saved.date))
+      ? saved.date
+      : localDay();
   result.nextId =
-    Number.isSafeInteger(result.nextId) && result.nextId > 0
-      ? result.nextId
-      : 1;
-  result.mode = Object.hasOwn(MODES, result.mode) ? result.mode : "morning";
-  result.routines = Object.fromEntries(
-    Object.keys(MODES).map((mode) => [
-      mode,
-      Array.isArray(saved.routines[mode])
-        ? saved.routines[mode]
-            .filter(
-              (task) =>
-                task &&
-                typeof task.id === "string" &&
-                validTask(task.type) &&
-                missionById(task.mission),
-            )
-            .slice(0, 10)
-        : [],
-    ]),
-  );
-  result.runs = Object.fromEntries(
-    Object.entries(saved.runs || {})
-      .filter(
-        ([, run]) =>
-          run && missionById(run.mission) && typeof run.taskId === "string",
+    Number.isSafeInteger(saved.nextId) && saved.nextId > 0 ? saved.nextId : 1;
+  result.mode = Object.hasOwn(MODES, saved.mode) ? saved.mode : "morning";
+  const seen = new Set();
+  for (const mode of Object.keys(MODES)) {
+    const tasks = Array.isArray(saved.routines[mode])
+      ? saved.routines[mode]
+      : [];
+    for (const task of tasks) {
+      if (
+        !task ||
+        !validId(task.id) ||
+        seen.has(task.id) ||
+        !validTask(task.type) ||
+        !missionById(task.mission)
       )
-      .map(([id, run]) => [
-        id,
-        {
-          ...run,
-          stage: [0, 1, 2].includes(run.stage) ? run.stage : 0,
-          solved: Array.isArray(run.solved)
-            ? run.solved.filter(Number.isInteger)
-            : [],
-        },
-      ]),
-  );
-  result.completed = Array.isArray(saved.completed)
-    ? saved.completed.filter((id) => missionById(id))
+        continue;
+      if (result.routines[mode].length === 10) break;
+      seen.add(task.id);
+      result.routines[mode].push({
+        id: task.id,
+        type: task.type,
+        mission: task.mission,
+        done: task.done === true,
+      });
+    }
+  }
+  result.completed = [
+    ...new Set(
+      Array.isArray(saved.completed)
+        ? saved.completed.filter((id) => missionById(id))
+        : [],
+    ),
+  ];
+  for (const mission of MISSIONS) {
+    const count = record(saved.plays)[mission.id];
+    if (Number.isSafeInteger(count) && count >= 0)
+      result.plays[mission.id] = count;
+  }
+  for (const [id, run] of Object.entries(record(saved.runs))) {
+    const mission = missionById(run?.mission);
+    if (!validId(id) || !mission || run.taskId !== id) continue;
+    let solved = [
+      ...new Set(
+        Array.isArray(run.solved)
+          ? run.solved.filter(
+              (index) =>
+                Number.isInteger(index) && index >= 0 && index < mission.count,
+            )
+          : [],
+      ),
+    ].sort((a, b) => a - b);
+    if (mission.activity === "guide")
+      solved = solved.filter((index, position) => index === position);
+    const done =
+      run.done === true || run.stage === 2 || solved.length === mission.count;
+    result.runs[id] = {
+      taskId: id,
+      mission: mission.id,
+      stage: done ? 2 : run.stage === 1 || solved.length ? 1 : 0,
+      solved: done
+        ? Array.from({ length: mission.count }, (_, index) => index)
+        : solved,
+      done,
+      freeplay: run.freeplay === true,
+    };
+  }
+  for (const task of Object.values(result.routines).flat()) {
+    if (!task.done) {
+      delete result.runs[task.id];
+      continue;
+    }
+    if (
+      !result.runs[task.id] ||
+      result.runs[task.id].mission !== task.mission
+    ) {
+      const done = result.completed.includes(task.mission);
+      result.runs[task.id] = {
+        taskId: task.id,
+        mission: task.mission,
+        stage: done ? 2 : 0,
+        solved: [],
+        done,
+        freeplay: false,
+      };
+    }
+    result.runs[task.id].freeplay = false;
+  }
+  const retainedCounts = {};
+  for (const run of Object.values(result.runs).filter((run) => run.done)) {
+    if (!result.completed.includes(run.mission))
+      result.completed.push(run.mission);
+    retainedCounts[run.mission] = (retainedCounts[run.mission] || 0) + 1;
+  }
+  for (const id of result.completed)
+    result.plays[id] = Math.max(result.plays[id] || 0, retainedCounts[id] || 1);
+  result.parades = Array.isArray(saved.parades)
+    ? [
+        ...new Set(saved.parades.filter((key) => typeof key === "string")),
+      ].slice(-20)
     : [];
-  result.plays =
-    saved.plays && typeof saved.plays === "object" ? saved.plays : {};
-  result.parades = Array.isArray(saved.parades) ? saved.parades : [];
-  result.preferences = { ...freshState().preferences, ...saved.preferences };
+  const preferences = record(saved.preferences);
+  result.preferences = {
+    sound: preferences.sound !== false,
+    freeplay: preferences.freeplay === true,
+    language: preferences.language === "sv" ? "sv" : "en",
+  };
   return result;
 }
 export let state = load();
 export function save() {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    // An unseen save from another tab wins over this tab's stale snapshot.
+    if (localStorage.getItem(STORAGE_KEY) !== savedSnapshot) {
+      reloadState();
+      queueMicrotask(() => window.dispatchEvent(new Event("rescue-town-sync")));
+      return false;
+    }
+    const snapshot = JSON.stringify(state);
+    localStorage.setItem(STORAGE_KEY, snapshot);
+    savedSnapshot = snapshot;
     storageFailed = false;
+    return true;
   } catch {
     storageFailed = true;
+    return false;
   }
 }
 export const cannotSave = () => storageFailed;
 export const taskByType = (type) =>
   TASKS.find((task) => task.id === type) || TASKS[0];
-
 function chooseMission() {
   const reserved = new Set([
     ...Object.values(state.routines)
@@ -120,33 +211,30 @@ function chooseMission() {
   ]);
   const available = MISSIONS.filter((mission) => !reserved.has(mission.id));
   const candidates = available.length ? available : MISSIONS;
-  const seed = Date.parse(state.date + "T12:00:00") / 86400000;
-  return [...candidates].sort((a, b) => {
-    const count =
-      (Number(state.plays[a.id]) || 0) - (Number(state.plays[b.id]) || 0);
-    return (
-      count ||
-      ((MISSIONS.indexOf(a) + Math.floor(seed) + state.nextId * 7) % 50) -
-        ((MISSIONS.indexOf(b) + Math.floor(seed) + state.nextId * 7) % 50)
-    );
-  })[0].id;
+  const seed = Math.floor(Date.parse(state.date + "T12:00:00Z") / 86400000);
+  return [...candidates].sort(
+    (a, b) =>
+      (state.plays[a.id] || 0) - (state.plays[b.id] || 0) ||
+      ((MISSIONS.indexOf(a) + seed + state.nextId * 7) % MISSIONS.length) -
+        ((MISSIONS.indexOf(b) + seed + state.nextId * 7) % MISSIONS.length),
+  )[0].id;
+}
+function appendTask(mode, type) {
+  const id = "task-" + Date.now().toString(36) + "-" + state.nextId++;
+  const task = { id, type, mission: chooseMission(), done: false };
+  state.routines[mode].push(task);
+  return task;
 }
 export function addTask(mode, type) {
+  ensureDay();
   if (
     !Object.hasOwn(MODES, mode) ||
     !validTask(type) ||
     state.routines[mode].length >= 10
   )
     return false;
-  const id = "task-" + Date.now().toString(36) + "-" + state.nextId++;
-  state.routines[mode].push({
-    id,
-    type,
-    mission: chooseMission(),
-    done: false,
-  });
-  save();
-  return true;
+  appendTask(mode, type);
+  return save() || storageFailed;
 }
 export function ensureDay() {
   const today = localDay();
@@ -161,33 +249,46 @@ export function ensureDay() {
   state.routines.morning = [];
   state.routines.night = [];
   for (const mode of ["morning", "night"])
-    for (const type of types[mode]) addTask(mode, type);
-  const oldCompleted = Object.entries(state.runs)
-    .filter(([, run]) => run.done)
-    .slice(0, -60);
-  oldCompleted.forEach(([key]) => delete state.runs[key]);
+    for (const type of types[mode]) appendTask(mode, type);
+  const retainedIds = new Set(
+    Object.values(state.routines)
+      .flat()
+      .map((task) => task.id),
+  );
+  Object.entries(state.runs)
+    .filter(([id, run]) => run.done && !retainedIds.has(id))
+    .slice(0, -60)
+    .forEach(([id]) => delete state.runs[id]);
   state.parades = state.parades.slice(-20);
   save();
   return true;
 }
-if (needsDefaults) {
-  for (const type of ["pee", "teeth", "water", "dressed"])
-    addTask("morning", type);
-  for (const type of ["tidy", "bath", "teeth", "bed"]) addTask("night", type);
-  // The first rescue introduces the core drag-and-place interaction.
-  state.routines.morning[0].mission = "kitten-tree";
-  const duplicate = Object.values(state.routines)
-    .flat()
-    .find(
-      (task) =>
-        task !== state.routines.morning[0] && task.mission === "kitten-tree",
-    );
-  if (duplicate) duplicate.mission = chooseMission();
+function initialize() {
+  if (needsDefaults) {
+    for (const type of ["pee", "teeth", "water", "dressed"])
+      appendTask("morning", type);
+    for (const type of ["tidy", "bath", "teeth", "bed"])
+      appendTask("night", type);
+    state.routines.morning[0].mission = "kitten-tree";
+    const duplicate = Object.values(state.routines)
+      .flat()
+      .find(
+        (task) =>
+          task !== state.routines.morning[0] && task.mission === "kitten-tree",
+      );
+    if (duplicate) duplicate.mission = chooseMission();
+    needsDefaults = false;
+  }
+  ensureDay();
+  save();
 }
-ensureDay();
-save();
-
+export function reloadState() {
+  state = load();
+  initialize();
+}
+initialize();
 export function finishTask(taskId) {
+  ensureDay();
   const task = Object.values(state.routines)
     .flat()
     .find((item) => item.id === taskId);
@@ -201,8 +302,7 @@ export function finishTask(taskId) {
     done: false,
     freeplay: false,
   };
-  save();
-  return state.runs[task.id];
+  return save() || storageFailed ? state.runs[task.id] : null;
 }
 export function openPractice(missionId) {
   if (!state.preferences.freeplay || !missionById(missionId)) return null;
@@ -220,20 +320,18 @@ export function openPractice(missionId) {
     freeplay: true,
   };
   state.runs[taskId] = run;
-  save();
-  return run;
+  return save() || storageFailed ? run : null;
 }
 export function completeRescue(run) {
   if (run.done) return;
   run.done = true;
   run.stage = 2;
   if (!state.completed.includes(run.mission)) state.completed.push(run.mission);
-  state.plays[run.mission] = (Number(state.plays[run.mission]) || 0) + 1;
+  state.plays[run.mission] = (state.plays[run.mission] || 0) + 1;
   save();
 }
-export function readyRuns() {
-  return Object.values(state.runs).filter((run) => !run.done && !run.freeplay);
-}
+export const readyRuns = () =>
+  Object.values(state.runs).filter((run) => !run.done && !run.freeplay);
 export function paradeKey() {
   return (
     state.date +

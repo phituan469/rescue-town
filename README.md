@@ -19,6 +19,12 @@ preserves the routine checklist. Completed rescues can be revisited from the
 town map. A child's routine progress is kept separately from their missions.
 Closing a mission saves its current stage and completed actions.
 
+The EN/SV switch changes the interface, all 50 mission titles and instructions,
+accessibility labels, and spoken prompts. The choice is saved on the device.
+Narration uses the browser's speech service and available English or Swedish
+voices. Switching languages preserves tasks, assigned missions, and progress.
+Task cards use numbered headings and task icons on their slider handles.
+
 Morning and bedtime tasks receive fresh assignments each local day, favoring
 missions played less often. Any-time tasks stay until edited or cleared.
 Unlocked unfinished rescues remain available when the day changes.
@@ -49,3 +55,7 @@ Development checks use Playwright. With Playwright available, run
 `node tests/regression.cjs`. `PLAYWRIGHT_MODULE` and `BROWSER_EXECUTABLE` can
 select an existing installation. The checks use their own local server and
 temporary browser contexts. Generated screenshots and results are ignored.
+
+The review findings and verification details are recorded in [CODE_REVIEW.md](CODE_REVIEW.md).
+The proposed mission outcomes and shared thank-you sequences are planned in
+[BACKLOG.md](BACKLOG.md).

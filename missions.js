@@ -568,11 +568,7 @@ export const MISSIONS = AREAS.flatMap((area) =>
     area: area.id,
     variant: index,
     color: area.color,
-    count: ["wash", "uncover"].includes(row[2])
-      ? 7
-      : ["find", "feed"].includes(row[2])
-        ? 3
-        : 4,
+    count: { wash: 7, uncover: 7, find: 3, feed: 3, guide: 5 }[row[2]] || 4,
   })),
 );
 export const missionById = (id) =>

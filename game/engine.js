@@ -9,6 +9,7 @@ import {
 } from "./art.js";
 import { save, completeRescue, state } from "../state.js";
 import { missionById } from "../missions.js";
+import { t, characterName, propName, localizeMission } from "../i18n.js";
 
 const WIDTH = 900,
   HEIGHT = 550;
@@ -21,7 +22,7 @@ const escape = (value) =>
       ],
   );
 export function createGame({ dialog, run, onExit, sound, narrate }) {
-  const mission = missionById(run.mission);
+  const mission = localizeMission(missionById(run.mission));
   let selected = null,
     drag = null,
     cleanup = () => {},
@@ -41,14 +42,23 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     const instruction = run.done
       ? mission.ending
       : run.stage === 0
-        ? `Tap ${characterName(mission.character)} to say hello.`
+        ? t("helloInstruction", { friend: characterName(mission.character) })
         : mission.instruction;
     dialog.innerHTML = `<div class="game-shell">
-      <header class="game-header"><button class="icon-button game-close" aria-label="Save and return to town">${closeIcon}</button><div><span class="eyebrow">${run.done ? "A happy little ending" : run.freeplay ? "Play together" : "Your rescue mission"}</span><h2 id="mission-title">${escape(mission.title)}</h2></div><button class="icon-button game-sound" aria-label="${state.preferences.sound ? "Mute sounds" : "Turn sounds on"}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button></header>
-      <button class="game-instruction" aria-label="Repeat instruction">${escape(instruction)}<span aria-hidden="true">♪</span></button>
-      <div class="game-canvas"><svg id="game-svg" viewBox="${matchMedia("(max-width:780px)").matches ? "100 25 700 525" : `0 0 ${WIDTH} ${HEIGHT}`}" role="group" aria-label="${escape(mission.title)}">${sceneBackground(mission.area, mission.variant)}${run.done ? endingScene() : run.stage === 0 ? introScene() : activityScene()}</svg>${run.stage === 1 && ["wash", "uncover"].includes(mission.activity) ? '<div class="gesture-hint">Touch and rub</div>' : ""}</div>
-      <footer class="game-footer">${run.done ? `<div class="rescue-stamp">${propStar} Rescue complete</div><button class="primary finish-game">Back to my routine</button>` : `<div class="mission-steps" aria-label="${run.stage === 0 ? "Meet your friend" : "Help your friend"}"><span class="${run.stage === 0 ? "current" : "complete"}">Say hello</span><i></i><span class="${run.stage === 1 ? "current" : ""}">Lend a hand</span><i></i><span>Happy ending</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${run.solved.length} / ${count}</div>` : ""}`}</footer>
+      <header class="game-header"><button class="icon-button game-close" aria-label="${t("returnTown")}">${closeIcon}</button><div><span class="eyebrow">${run.done ? t("happyLittleEnding") : run.freeplay ? t("playTogether") : t("yourMission")}</span><h2 id="mission-title">${escape(mission.title)}</h2></div><button class="icon-button game-sound" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button></header>
+      <button class="game-instruction" aria-label="${t("repeatInstruction")}">${escape(instruction)}<span aria-hidden="true">♪</span></button>
+      <div class="game-canvas"><svg id="game-svg" viewBox="${matchMedia("(max-width:780px)").matches ? "100 25 700 525" : `0 0 ${WIDTH} ${HEIGHT}`}" role="group" aria-label="${escape(mission.title)}">${sceneBackground(mission.area, mission.variant)}${run.done ? endingScene() : run.stage === 0 ? introScene() : activityScene()}</svg>${run.stage === 1 && ["wash", "uncover"].includes(mission.activity) ? `<div class="gesture-hint">${t("touchRub")}</div>` : ""}</div>
+      <footer class="game-footer">${run.done ? `<div class="rescue-stamp">${propStar} ${t("rescueComplete")}</div><button class="primary finish-game">${t("backRoutine")}</button>` : `<div class="mission-steps" aria-label="${run.stage === 0 ? t("meetFriend") : t("helpFriend")}"><span class="${run.stage === 0 ? "current" : "complete"}">${t("sayHello")}</span><i></i><span class="${run.stage === 1 ? "current" : ""}">${t("lendHand")}</span><i></i><span>${t("happyEnding")}</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${run.solved.length} / ${count}</div>` : ""}`}</footer>
     </div>`;
+    queueMicrotask(() => {
+      if (!dialog.open) return;
+      const target = run.done
+        ? ".finish-game"
+        : run.stage === 0
+          ? "[data-hello]"
+          : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide]';
+      dialog.querySelector(target)?.focus({ preventScroll: true });
+    });
     dialog.querySelector(".game-close").onclick = exit;
     dialog.querySelector(".game-instruction").onclick = () =>
       narrate(instruction);
@@ -106,23 +116,24 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   function mark(index) {
     if (run.done || solved(index)) return;
     run.solved.push(index);
-    save();
+    const finished = run.solved.length === count;
+    if (finished) completeRescue(run);
+    else save();
     sound("pop");
     dialog.querySelector(".action-count").textContent =
       `${run.solved.length} / ${count}`;
-    announce(`${run.solved.length} of ${count}`);
-    if (run.solved.length >= count) {
-      completeRescue(run);
+    announce(t("actionProgress", { done: run.solved.length, total: count }));
+    if (finished) {
       sound("success");
       announce(mission.ending);
       timer = setTimeout(paint, 700);
     }
   }
   function introScene() {
-    return `${group('<ellipse cy="78" rx="115" ry="18" fill="#65896d" opacity=".14"/>', 450, 322)}${group('<rect x="-65" y="-80" width="130" height="145" fill="transparent"/>' + art(mission.character), 450, 295, 2.7, 'class="hello-friend" role="button" tabindex="0" aria-label="Say hello" data-hello')}<g class="hello-bubble"><rect x="534" y="139" width="190" height="68" rx="28" fill="#fffaf0"/><path d="M546 197 527 222 579 204" fill="#fffaf0"/><text x="629" y="183" text-anchor="middle" fill="#3c6254" font-family="inherit" font-size="29" font-weight="750">Hello, helper!</text></g><circle class="tap-ripple" cx="450" cy="316" r="121" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/>`;
+    return `${group('<ellipse cy="78" rx="115" ry="18" fill="#65896d" opacity=".14"/>', 450, 322)}${group('<rect x="-65" y="-80" width="130" height="145" fill="transparent"/>' + art(mission.character), 450, 295, 2.7, `class="hello-friend" role="button" tabindex="0" aria-label="${t("sayHello")}" data-hello`)}<g class="hello-bubble"><rect x="534" y="139" width="190" height="68" rx="28" fill="#fffaf0"/><path d="M546 197 527 222 579 204" fill="#fffaf0"/><text x="629" y="183" text-anchor="middle" fill="#3c6254" font-family="inherit" font-size="29" font-weight="750">${t("helloHelper")}</text></g><circle class="tap-ripple" cx="450" cy="316" r="121" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/>`;
   }
   function endingScene() {
-    return `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => group(prop("star", COLORS[i % 4]), 170 + i * 80, 90 + (i % 2) * 48, 0.25, 'class="ending-star" style="--delay:' + i * 0.12 + 's"')).join("")}${group(art(mission.character), 450, 302, 2.7, 'class="happy-friend" role="button" tabindex="0" aria-label="Play with your friend" data-friend')}${group(animal("bunny"), 235, 375, 1)}${group(animal("dog"), 668, 374, 1)}`;
+    return `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => group(prop("star", COLORS[i % 4]), 170 + i * 80, 90 + (i % 2) * 48, 0.25, 'class="ending-star" style="--delay:' + i * 0.12 + 's"')).join("")}${group(art(mission.character), 450, 302, 2.7, `class="happy-friend" role="button" tabindex="0" aria-label="${t("playFriend")}" data-friend`)}${group(animal("bunny"), 235, 375, 1)}${group(animal("dog"), 668, 374, 1)}`;
   }
   function targetPositions() {
     if (mission.activity === "build") {
@@ -257,21 +268,21 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
             x,
             y,
             1,
-            `class="find-spot" data-find="${i}" role="button" tabindex="0" aria-label="Look behind bush ${i + 1}"`,
+            `class="find-spot" data-find="${i}" role="button" tabindex="0" aria-label="${t("bush", { number: i + 1 })}"`,
           ),
         )
         .join("");
     }
     if (mission.activity === "guide") return guideScene();
     const targets = targetPositions();
-    return `${goalArt()}${targets.map(([x, y], i) => (mission.activity === "collect" || mission.activity === "feed" ? (i === 0 ? group('<circle r="76" fill="#fffaf0" fill-opacity=".15" stroke="#fffaf0" stroke-width="4" stroke-dasharray="8 9"/>', x, y, 1, `class="drop-target" data-target="${i}" role="button" tabindex="0" aria-label="Deliver here"`) : "") : group(`<circle r="43" fill="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#fff9ed"}" fill-opacity=".45" stroke="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#99b496"}" stroke-width="3" stroke-dasharray="7 7"/>${solved(i) ? pieceArt(i) : ""}`, x, y, 0.8, `class="drop-target ${solved(i) ? "filled" : ""}" data-target="${i}" role="button" tabindex="0" aria-label="Place piece ${i + 1} here"`))).join("")}<rect x="117" y="408" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
+    return `${goalArt()}${targets.map(([x, y], i) => (mission.activity === "collect" || mission.activity === "feed" ? (i === 0 ? group('<circle r="76" fill="#fffaf0" fill-opacity=".15" stroke="#fffaf0" stroke-width="4" stroke-dasharray="8 9"/>', x, y, 1, `class="drop-target" data-target="${i}" role="button" tabindex="0" aria-label="${t("deliverHere")}"`) : "") : group(`<circle r="43" fill="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#fff9ed"}" fill-opacity=".45" stroke="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#99b496"}" stroke-width="3" stroke-dasharray="7 7"/>${solved(i) ? pieceArt(i) : ""}`, x, y, 0.8, `class="drop-target ${solved(i) ? "filled" : ""}" data-target="${i}" role="button" tabindex="0" aria-label="${t("placePiece", { number: i + 1 })}"`))).join("")}<rect x="117" y="408" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
       .map(([x, y], i) =>
         group(
           `<rect x="-58" y="-66" width="116" height="120" rx="20" fill="transparent"/><ellipse cy="30" rx="44" ry="9" fill="#70896d" opacity=".12"/>${pieceArt(i)}`,
           x,
           y,
           0.85,
-          `class="game-piece ${solved(i) ? "placed" : ""}" data-piece="${i}" role="button" tabindex="${solved(i) ? "-1" : "0"}" aria-label="${escape(mission.prop)} ${i + 1}. Select then choose a matching place, or drag."`,
+          `class="game-piece ${solved(i) ? "placed" : ""}" data-piece="${i}" role="button" tabindex="${solved(i) ? "-1" : "0"}" aria-label="${escape(t("selectPiece", { piece: propName(mission.prop), number: i + 1 }))}"`,
         ),
       )
       .join("")}`;
@@ -288,22 +299,22 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   }
   function guideScene() {
     const points = guidePoints(),
-      current = Math.min(run.solved.length, 4),
+      current = Math.min(run.solved.length, guidePoints().length - 1),
       start = points[current];
     return `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>${points
       .slice(1)
       .map(([x, y], i) =>
         group(
-          `<circle r="29" fill="${i < run.solved.length ? "#71a58a" : "#f7e9b9"}" stroke="#fff8e6" stroke-width="4"/>${prop("star", i < run.solved.length ? "#e5ca76" : "#d4b778")}`,
+          `<circle r="110" fill="transparent"/><circle r="29" fill="${i < run.solved.length ? "#71a58a" : "#f7e9b9"}" stroke="#fff8e6" stroke-width="4"/>${prop("star", i < run.solved.length ? "#e5ca76" : "#d4b778")}`,
           x,
           y,
           0.45,
-          `class="guide-checkpoint ${i === run.solved.length ? "next" : ""}" data-checkpoint="${i}" role="button" tabindex="0" aria-label="${i === run.solved.length ? "Next stop" : "Stop " + (i + 1)}"`,
+          `class="guide-checkpoint ${i === run.solved.length ? "next" : ""}" data-checkpoint="${i}" role="button" tabindex="0" aria-label="${i === run.solved.length ? t("nextStop") : t("stop", { number: i + 1 })}"`,
         ),
       )
       .join(
         "",
-      )}${group(art(mission.prop), start[0], start[1] - 15, 1.1, 'class="guide-vehicle" data-guide role="button" tabindex="0" aria-label="Drag your friend along the path, or select the next star"')}${group(prop("heart"), 765, 145, 0.6)}`;
+      )}${group('<rect x="-65" y="-65" width="130" height="130" fill="transparent"/>' + art(mission.prop), start[0], start[1] - 15, 1.1, `class="guide-vehicle" data-guide role="button" tabindex="0" aria-label="${t("guideFriend")}"`)}${group(prop("heart"), 765, 145, 0.6)}`;
   }
   function bindActivity() {
     const svg = dialog.querySelector("#game-svg");
@@ -327,6 +338,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
           const index = +element.dataset.find;
           if (solved(index)) return;
           element.querySelector(".hiding-bush").classList.add("found");
+          element.setAttribute("tabindex", "-1");
           mark(index);
         };
         element.onclick = reveal;
@@ -335,10 +347,10 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       return;
     }
     if (["wash", "uncover"].includes(mission.activity)) {
-      let rubbing = false,
+      let rubbing = null,
         previous = null;
       const erase = (event) => {
-        if (!rubbing || run.done) return;
+        if (event.pointerId !== rubbing || run.done) return;
         const p = position(event),
           tool = svg.querySelector("#scrubber");
         tool.setAttribute("opacity", "1");
@@ -351,20 +363,23 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
             distanceToSegment({ x: spot.e, y: spot.f }, previous || p, p) < 57
           ) {
             element.classList.add("cleared");
+            element.setAttribute("tabindex", "-1");
             mark(index);
           }
         });
         previous = p;
       };
       svg.onpointerdown = (event) => {
-        rubbing = true;
+        if (rubbing !== null) return;
+        rubbing = event.pointerId;
         previous = null;
         svg.setPointerCapture(event.pointerId);
         erase(event);
       };
       svg.onpointermove = erase;
-      const end = () => {
-        rubbing = false;
+      const end = (event) => {
+        if (event.pointerId !== rubbing) return;
+        rubbing = null;
         previous = null;
         svg.querySelector("#scrubber")?.setAttribute("opacity", "0");
       };
@@ -378,10 +393,11 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         );
         element.setAttribute(
           "aria-label",
-          "Clear patch " + (+element.dataset.dirt + 1),
+          t("clearPatch", { number: +element.dataset.dirt + 1 }),
         );
         useKey(element, () => {
           element.classList.add("cleared");
+          element.setAttribute("tabindex", "-1");
           mark(+element.dataset.dirt);
         });
       });
@@ -401,30 +417,19 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         checkpoints[index].classList.remove("next");
         checkpoints[index].classList.add("visited");
         checkpoints[index + 1]?.classList.add("next");
-        // Five route stops are independent of the four-piece assembly activities.
-        run.solved.push(index);
-        save();
-        sound("pop");
-        dialog.querySelector(".action-count").textContent =
-          `${run.solved.length} / 5`;
-        if (run.solved.length === 5) {
-          completeRescue(run);
-          sound("success");
-          timer = setTimeout(paint, 700);
-        }
+        mark(index);
       };
-      dialog.querySelector(".action-count").textContent =
-        `${run.solved.length} / 5`;
       checkpoints.forEach((element, index) => {
         element.onclick = () => visit(index);
         useKey(element, () => visit(index));
       });
       mover.onpointerdown = (event) => {
+        if (drag || run.done) return;
         drag = { pointer: event.pointerId };
         svg.setPointerCapture(event.pointerId);
       };
       svg.onpointermove = (event) => {
-        if (!drag || run.done) return;
+        if (!drag || event.pointerId !== drag.pointer || run.done) return;
         const p = position(event),
           next = points[run.solved.length + 1];
         if (!next) return;
@@ -443,7 +448,8 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         if (Math.hypot(p.x - next[0], p.y - next[1]) < 61)
           visit(run.solved.length);
       };
-      svg.onpointerup = svg.onpointercancel = () => {
+      svg.onpointerup = svg.onpointercancel = (event) => {
+        if (!drag || event.pointerId !== drag.pointer) return;
         drag = null;
         const p = points[Math.min(run.solved.length, 5)];
         mover.setAttribute(
@@ -483,6 +489,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       if (!shared) {
         const targetEl = svg.querySelector(`[data-target="${targetIndex}"]`);
         targetEl.classList.add("filled");
+        targetEl.setAttribute("tabindex", "-1");
         targetEl.innerHTML = pieceArt(index);
       } else {
         const sparkle = document.createElementNS(
@@ -505,7 +512,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       piece.onclick = () => select(index);
       useKey(piece, () => select(index));
       piece.onpointerdown = (event) => {
-        if (solved(index)) return;
+        if (solved(index) || drag || run.done) return;
         select(index);
         drag = {
           index,
@@ -524,7 +531,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       useKey(element, drop);
     });
     svg.onpointermove = (event) => {
-      if (!drag || run.done) return;
+      if (!drag || event.pointerId !== drag.pointer || run.done) return;
       const p = position(event);
       drag.moved ||= Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8;
       if (drag.moved)
@@ -534,7 +541,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         );
     };
     const endDrag = (event, cancelled = false) => {
-      if (!drag) return;
+      if (!drag || event.pointerId !== drag.pointer) return;
       const { index, moved } = drag;
       drag = null;
       pieces[index].classList.remove("dragging");
@@ -603,30 +610,6 @@ function distanceToSegment(point, start, end) {
 }
 function houseTarget(color) {
   return `<path d="M-52-7 0-50 52-7V51H-52Z" fill="${color}"/><rect x="-16" y="3" width="32" height="48" rx="6" fill="#f7eed9"/><circle cy="-18" r="10" fill="#f7eed9"/>`;
-}
-function characterName(kind) {
-  return (
-    {
-      firetruck: "the fire engine",
-      crane: "the crane",
-      truck: "the truck",
-      bus: "the bus",
-      boat: "the boat",
-      train: "the train",
-      cat: "the kitten",
-      dog: "the puppy",
-      bunny: "Bunny",
-      bear: "Bear",
-      teddy: "Teddy",
-      pony: "the pony",
-      dino: "Dinosaur",
-      duck: "the duckling",
-      chick: "the chick",
-      hedgehog: "the hedgehog",
-      seal: "the seal",
-      turtle: "Turtle",
-    }[kind] || "your friend"
-  );
 }
 const closeIcon =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
