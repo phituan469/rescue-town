@@ -1,18 +1,18 @@
-import { art, prop, animal, vehicle, house, tree, COLORS } from "./art.js";
+import { art, prop, animal, vehicle, house, COLORS } from "./art.js";
 import { t } from "../i18n.js";
 import { save } from "../state.js";
 import { buildingPlatform } from "./collections.js";
 
 const group = (content, x, y, scale = 1, attrs = "") =>
   `<g transform="translate(${x} ${y}) scale(${scale})" ${attrs}>${content}</g>`;
-const button = (content, x, y, attrs, scale = 1) =>
+const button = (content, x, y, attrs, scale = 1, tabIndex = 0) =>
   group(
     '<rect x="-65" y="-65" width="130" height="130" rx="24" fill="transparent"/>' +
       content,
     x,
     y,
     scale,
-    `role="button" tabindex="0" ${attrs}`,
+    `role="button" tabindex="${tabIndex}" ${attrs}`,
   );
 export const EXTRA_ACTIVITIES = [
   "rotate",
@@ -291,6 +291,10 @@ const pointsFor = (mission) => {
         [685, 305],
       ];
 };
+const turnProgress = (done, count) => `${done / count} 1`;
+const eggCrack = (index) =>
+  `<path d="M${-20 + index * 15} -20l10 15-7 12 10 12" stroke="#ae9978" stroke-width="3" fill="none"/>`;
+
 export function renderExtra(mission, solved, details) {
   const count = mission.count,
     base = stageScenery(mission) || "",
@@ -364,7 +368,7 @@ export function renderExtra(mission, solved, details) {
     return (
       base +
       button(
-        `<circle r="135" fill="#fff8e6" stroke="#cad6b9" stroke-width="5"/><g data-wheel transform="rotate(${details[0] || 0})"><g transform="scale(2.5)">${prop(mission.prop === "wand" ? "wand" : "wheel", COLORS[mission.variantSeed % 4])}</g></g><circle r="112" fill="none" stroke="#a6c294" stroke-width="12" stroke-dasharray="${mission.localSolved * 175.9} 704" transform="rotate(-90)"/>`,
+        `<circle r="135" fill="#fff8e6" stroke="#cad6b9" stroke-width="5"/><g data-wheel transform="rotate(${details[0] || 0})"><g transform="scale(2.5)">${prop(mission.prop === "wand" ? "wand" : "wheel", COLORS[mission.variantSeed % 4])}</g></g><circle r="112" fill="none" stroke="#a6c294" stroke-width="12" data-turn-progress pathLength="1" stroke-dasharray="${turnProgress(mission.localSolved, count)}" transform="rotate(-90)"/>`,
         450,
         280,
         `data-turn aria-label="${t("turnWheel")}"`,
@@ -386,8 +390,9 @@ export function renderExtra(mission, solved, details) {
             prop("bubble"),
             x,
             y,
-            `data-bubble="${i}" aria-label="${t("popBubble", { number: i + 1 })}" class="pop-bubble ${solved(i) ? "bubble-popped" : ""}"`,
+            `data-bubble="${i}" aria-label="${t("popBubble", { number: i + 1 })}" class="pop-bubble ${solved(i) ? "bubble-popped" : ""}" ${solved(i) ? 'aria-hidden="true"' : ""}`,
             1.2,
+            solved(i) ? -1 : 0,
           ),
         )
         .join("") +
@@ -403,12 +408,15 @@ export function renderExtra(mission, solved, details) {
   }
   if (mission.activity === "tap") {
     const single = mission.scene === "egg";
+    const cracks = single
+      ? Array.from({ length: count }, (_, index) => solved(index) ? eggCrack(index) : "").join("")
+      : "";
     return (
       base +
       (single ? [[450, 280]] : positions)
         .map(([x, y], i) =>
           button(
-            `<circle r="72" fill="#fff8e6" fill-opacity=".8"/>${prop(item(i), COLORS[i % 4])}${solved(i) ? group(prop("star"), 40, -45, 0.35) : ""}`,
+            `<circle r="72" fill="#fff8e6" fill-opacity=".8"/>${prop(item(i), COLORS[i % 4])}${solved(i) ? group(prop("star"), 40, -45, 0.35) : ""}${cracks}`,
             x,
             y,
             `data-tap="${i}" aria-label="${t("tapObject", { number: i + 1 })}" class="tap-item ${solved(i) ? "activity-done" : ""}"`,
@@ -435,6 +443,7 @@ export function bindExtra({
     previousAngle = null,
     previousPoint = null,
     dragged = false;
+  let turnTap;
   const bellTimers = [];
   const key = mission.activity + "-" + mission.offset;
   const details = (run.details[key] ||= []);
@@ -535,24 +544,28 @@ export function bindExtra({
   }
   if (mission.activity === "turn") {
     const wheel = svg.querySelector("[data-wheel]");
-    let rotation = details[0] || 0;
-    const advance = (delta) => {
+    const ring = svg.querySelector("[data-turn-progress]");
+    const node = svg.querySelector("[data-turn]");
+    let rotation = Math.max(details[0] || 0, mission.localSolved * 90);
+    let credited = mission.localSolved;
+    const advance = (delta, persist = false) => {
       if (!isActive()) return;
-      rotation += delta;
+      rotation = Math.min(mission.count * 90, rotation + delta);
       details[0] = rotation;
       wheel.setAttribute("transform", `rotate(${rotation})`);
-      save();
-      while (next() !== undefined && rotation >= (next() + 1) * 90)
-        mark(next());
+      const before = credited;
+      while (credited < mission.count && rotation >= (credited + 1) * 90)
+        mark(credited++);
+      ring.setAttribute("stroke-dasharray", turnProgress(credited, mission.count));
+      if (persist && credited === before) save();
     };
-    const node = svg.querySelector("[data-turn]");
-    node.onclick = () => {
-      if (!dragged) advance(90);
-      dragged = false;
+    turnTap = () => advance(90, true);
+    onKey(node, turnTap);
+    node.onclick = (event) => {
+      if (event.detail === 0) turnTap();
     };
-    onKey(node, () => advance(90));
     node.onpointerdown = (event) => {
-      if (pointer !== null || !isActive()) return;
+      if (pointer !== null || !isActive() || event.button !== 0) return;
       pointer = event.pointerId;
       dragged = false;
       const p = position(event);
@@ -577,8 +590,13 @@ export function bindExtra({
     activate("[data-bubble]", (node) => {
       const index = +node.dataset.bubble;
       if (solved(index)) return;
+      const hadFocus = document.activeElement === node;
       node.classList.add("bubble-popped");
+      node.setAttribute("tabindex", "-1");
+      node.setAttribute("aria-hidden", "true");
       mark(index);
+      if (hadFocus)
+        svg.querySelector('[data-bubble]:not(.bubble-popped)')?.focus({ preventScroll: true });
     });
   if (mission.activity === "choose")
     activate("[data-choice]", (node) => {
@@ -591,17 +609,8 @@ export function bindExtra({
       const index = mission.scene === "egg" ? next() : +node.dataset.tap;
       if (index === undefined || solved(index)) return;
       node.classList.add("activity-done");
-      if (mission.scene === "egg") {
-        const crack = document.createElementNS(
-          "http://www.w3.org/2000/svg",
-          "path",
-        );
-        crack.setAttribute("d", `M${-20 + index * 15} -20l10 15-7 12 10 12`);
-        crack.setAttribute("stroke", "#ae9978");
-        crack.setAttribute("stroke-width", "3");
-        crack.setAttribute("fill", "none");
-        node.appendChild(crack);
-      }
+      if (mission.scene === "egg")
+        node.insertAdjacentHTML("beforeend", eggCrack(index));
       mark(index);
     });
   const release = (event) => {
@@ -609,10 +618,12 @@ export function bindExtra({
     pointer = null;
     clearInterval(interval);
     interval = null;
-    save();
+    if (turnTap && !dragged && event.type === "pointerup") turnTap();
+    else save();
   };
   svg.onpointerup = release;
   svg.onpointercancel = release;
+  svg.onlostpointercapture = release;
   const visibility = () => {
     if (!document.hidden) return;
     pointer = null;

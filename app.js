@@ -17,7 +17,7 @@ import {
   reloadState,
   STORAGE_KEY,
 } from "./state.js";
-import { art, animal, prop, picture, tree, house, COLORS } from "./game/art.js";
+import { art, animal, prop, picture, tree, house } from "./game/art.js";
 import { createGame } from "./game/engine.js";
 import { createParade } from "./game/parade.js";
 import {
@@ -116,9 +116,16 @@ function sound(type = "pop") {
 }
 function toast(message) {
   clearTimeout(toastTimer);
-  $("#toast").textContent = message;
-  $("#toast").hidden = false;
-  toastTimer = setTimeout(() => ($("#toast").hidden = true), 3200);
+  const homeNotice = $("#toast");
+  const dialog = $("dialog:modal");
+  const notice = dialog?.querySelector(".dialog-toast") || homeNotice;
+  if (notice !== homeNotice) homeNotice.hidden = true;
+  notice.textContent = message;
+  notice.hidden = false;
+  toastTimer = setTimeout(() => {
+    notice.textContent = "";
+    if (notice === homeNotice) notice.hidden = true;
+  }, 3200);
 }
 function showStorageWarning() {
   if (cannotSave()) toast(t("savedWarning"));
@@ -181,15 +188,14 @@ function townMap() {
   </svg>`;
 }
 
-function render() {
+function render({ refreshDay = true, focus } = {}) {
   clearTimeout(parentHold);
-  ensureDay();
+  if (refreshDay) ensureDay();
   setLanguage(state.preferences.language);
-  const tasks = state.routines[state.mode],
-    done = tasks.filter((task) => task.done).length,
-    ready = readyRuns();
-  const next = tasks.find((task) => !task.done),
-    nextMission = next ? missionById(next.mission) : null;
+  const tasks = state.routines[state.mode];
+  const done = tasks.filter((task) => task.done).length;
+  const assignedIds = new Set(Object.values(state.routines).flat().map((task) => task.id));
+  const ready = readyRuns().filter((run) => !assignedIds.has(run.taskId));
   const total = Object.values(state.plays).reduce(
     (sum, value) => sum + (Number(value) || 0),
     0,
@@ -201,11 +207,19 @@ function render() {
     <div class="header-actions"><button class="icon-button" id="sound-toggle" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button><button class="icon-button" id="parent-button" aria-label="${t("grownupsAccess")}" title="${t("grownupsHold")}">${icon("gear")}</button></div>
   </header>
   <main class="dashboard">
-    <section class="town-side" aria-label="${t("yourTown")}">
-      <div class="welcome"><div><div class="eyebrow"><span class="tiny-sun">✳</span> ${t("newDay")}</div><h1>${state.mode === "night" ? t("nightGreeting") : state.mode === "anytime" ? t("anytimeGreeting") : t("morningGreeting")}<br><em>${t("littleHelper")}</em></h1></div><div class="town-score">${picture("star")}<div><strong>${total}</strong><span>${t("happyRescues")}</span></div></div></div>
-      ${state.pendingParade ? `<button class="secondary resume-parade" id="resume-parade">${t("thankYouGroup")}</button>` : ""}
-      <div class="map-wrap">${townMap()}<button class="map-caption" id="all-missions">${icon("map")} ${t("discover")}</button></div>
-      <div class="next-adventure">${nextMission ? `<div class="adventure-portrait" style="--portrait:${nextMission.color}">${picture(nextMission.character)}</div><div class="adventure-copy"><span class="eyebrow">${t("nextAdventure")}</span><h2>${escape(nextMission.title)}</h2><p>${escape(t("finishToHelp", { task: taskName(next.type).toLowerCase() }))}</p></div><span class="small-lock" aria-label="${t("unlockTask")}">${lockIcon}</span>` : ready.length ? `<div class="adventure-portrait">${picture("heart")}</div><div class="adventure-copy"><span class="eyebrow">${t("friendsWaiting")}</span><h2>${ready.length === 1 ? t("readyOne") : t("readyMany", { count: ready.length })}</h2><p>${t("pickUp")}</p></div><button class="primary compact" id="continue-ready">${t("letsHelp")}</button>` : `<div class="adventure-portrait">${picture("star")}</div><div class="adventure-copy"><h2>${tasks.length ? t("madeDifference") : t("whatToday")}</h2><p>${tasks.length ? t("happierTown") : t("addWithGear")}</p></div>`}</div>
+    <section class="routine-side" aria-label="${t("checklist")}">
+      <div class="welcome"><div><div class="eyebrow"><span class="tiny-sun">✳</span> ${t("newDay")}</div><h1>${state.mode === "night" ? t("nightGreeting") : state.mode === "anytime" ? t("anytimeGreeting") : t("morningGreeting")} <em>${t("littleHelper")}</em></h1></div><div class="town-score">${picture("star")}<div><strong>${total}</strong><span>${t("happyRescues")}</span></div></div></div>
+      ${canParade() ? `<button class="secondary resume-parade" id="resume-parade">${t("thankYouGroup")}</button>` : ""}
+      <div class="routine-tabs" role="group" aria-label="${t("chooseRoutine")}">${Object.keys(
+        MODES,
+      )
+        .map(
+          (key) =>
+            `<button data-mode="${key}" aria-pressed="${state.mode === key}"><span aria-hidden="true">${key === "morning" ? "☀" : key === "night" ? "☾" : "✳"}</span>${t(key)}</button>`,
+        )
+        .join("")}</div>
+      <div class="routine-progress"><span>${t("tasksDone", { done, total: tasks.length })}</span><span>${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span><div class="progress-track"><span style="width:${tasks.length ? (done / tasks.length) * 100 : 0}%"></span></div></div>
+      <div class="task-list">${tasks.map((task, index) => taskCard(task, index)).join("") || `<div class="empty-routine">${picture("picnic")}<h3>${t("roomAnything")}</h3><p>${t("holdTen")}</p><button class="secondary" id="empty-edit">${t("addTask")}</button></div>`}</div>
       ${
         ready.length
           ? `<div class="ready-strip"><span>${t("readyRescue")}</span>${ready
@@ -217,34 +231,23 @@ function render() {
               .join("")}</div>`
           : ""
       }
-    </section>
-    <aside class="routine-side" aria-label="${t("checklist")}">
-      <div class="routine-heading"><span class="eyebrow">${t("littleSteps")}</span><h2>${t("littleRoutine")}</h2><p>${t("routineHint")}</p></div>
-      <div class="routine-tabs" role="group" aria-label="${t("chooseRoutine")}">${Object.keys(
-        MODES,
-      )
-        .map(
-          (key) =>
-            `<button data-mode="${key}" aria-pressed="${state.mode === key}"><span aria-hidden="true">${key === "morning" ? "☀" : key === "night" ? "☾" : "✳"}</span>${t(key)}</button>`,
-        )
-        .join("")}</div>
-      <div class="routine-progress"><span>${t("tasksDone", { done, total: tasks.length })}</span><span>${tasks.length ? Math.round((done / tasks.length) * 100) : 0}%</span><div class="progress-track"><span style="width:${tasks.length ? (done / tasks.length) * 100 : 0}%"></span></div></div>
-      <div class="task-list">${tasks.map((task, index) => taskCard(task, index)).join("") || `<div class="empty-routine">${picture("picnic")}<h3>${t("roomAnything")}</h3><p>${t("holdTen")}</p><button class="secondary" id="empty-edit">${t("addTask")}</button></div>`}</div>
       <div class="routine-bottom"><span class="routine-stamp">${icon("check")}</span><p>${t("everyStep")}<br>${t("someoneTown")}</p></div>
-    </aside>
+    </section>
   </main>
   <footer class="site-footer"><span>${t("madeFor")}</span><button id="grownups-link">${t("grownupsFooter")}</button></footer>`;
   bindHome();
+  if (focus) $(focus)?.focus({ preventScroll: true });
   showStorageWarning();
 }
 function taskCard(task, index) {
   const info = taskByType(task.type),
     mission = missionById(task.mission),
     run = state.runs[task.id];
+  const finished = presentationComplete(run);
   return `<article class="task-card ${task.done ? "task-done" : ""}" data-task="${task.id}">
     <div class="task-top"><span class="task-number" aria-label="${t("taskNumber", { number: index + 1 })}">${index + 1}</span><h3>${escape(taskName(task))}</h3>${task.done ? `<span class="task-check" aria-label="${t("taskCompleted")}">${icon("check")}</span>` : ""}</div>
-    <div class="task-mission"><span class="mission-mini" style="background:${mission.color}44">${picture(mission.character)}</span><span>${escape(mission.title)}</span>${task.done ? icon("play") : lockIcon}</div>
-    ${task.done ? `<button class="rescue-button ${presentationComplete(run) ? "rescue-complete" : ""}" data-open-run="${task.id}">${presentationComplete(run) ? t("seeEnding") : run?.stage ? t("continueRescue") : t("letsHelp")} ${icon(presentationComplete(run) ? "check" : "play")}</button>` : `<div class="task-slider"><span>${t("slideDone")}</span><input type="range" min="0" max="100" value="0" aria-label="${escape(t("completeUnlock", { task: taskName(task), mission: mission.title }))}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${info.icon}</span></div>`}
+    <div class="task-mission"><span class="mission-mini" style="background:${mission.color}44">${picture(mission.character)}</span><span>${escape(mission.title)}</span>${task.done ? (finished ? "" : icon("play")) : lockIcon}</div>
+    ${task.done ? (finished ? "" : `<button class="rescue-button" data-open-run="${task.id}">${run?.stage ? t("continueRescue") : t("letsHelp")} ${icon("play")}</button>`) : `<div class="task-slider"><span>${t("slideDone")}</span><input type="range" min="0" max="100" value="0" aria-label="${escape(t("completeUnlock", { task: taskName(task), mission: mission.title }))}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${info.icon}</span></div>`}
   </article>`;
 }
 function bindHome() {
@@ -255,7 +258,7 @@ function bindHome() {
         window.speechSynthesis?.cancel();
         state.preferences.language = button.dataset.language;
         save();
-        render();
+        render({ focus: `[data-language="${button.dataset.language}"]` });
       }),
   );
   document.querySelectorAll("[data-mode]").forEach(
@@ -264,7 +267,7 @@ function bindHome() {
         state.mode = button.dataset.mode;
         save();
         sound("select");
-        render();
+        render({ focus: `[data-mode="${button.dataset.mode}"]` });
       }),
   );
   document.querySelectorAll("[data-complete]").forEach((input) => {
@@ -332,39 +335,18 @@ function bindHome() {
         if (run) launch(run);
       }),
   );
-  document.querySelectorAll("[data-area]").forEach((element) => {
-    element.onclick = () => openTown(element.dataset.area);
-    element.onkeydown = (event) => {
-      if (["Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        openTown(element.dataset.area);
-      }
-    };
-  });
-  document.querySelectorAll("[data-pet]").forEach((element) => {
-    const pet = () => {
-      sound("happy");
-      element.classList.add("petting");
-      setTimeout(() => element.classList.remove("petting"), 650);
-    };
-    element.onclick = pet;
-    element.onkeydown = (event) => {
-      if (["Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        pet();
-      }
-    };
-  });
-  $("#all-missions").onclick = $("#explore-town").onclick = () => openTown();
+  $("#explore-town").onclick = () => openTown();
   $("#routine-tab").onclick = () =>
-    $(".routine-side").scrollIntoView({ behavior: "smooth", block: "start" });
+    $(".routine-side").scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      block: "start",
+    });
   $("#sound-toggle").onclick = () => {
     state.preferences.sound = !state.preferences.sound;
     save();
     sound("pop");
-    render();
+    render({ focus: "#sound-toggle" });
   };
-  $("#continue-ready")?.addEventListener("click", () => launch(readyRuns()[0]));
   $("#empty-edit")?.addEventListener("click", () => toast(t("parentHint")));
   $("#grownups-link").onclick = () => {
     toast(t("parentKeyboardHint"));
@@ -413,15 +395,47 @@ function launch(run) {
     },
   });
 }
-function openTown(areaId = "all") {
+function bindTownMap(dialog) {
+  dialog.querySelectorAll("[data-area]").forEach((element) => {
+    element.onclick = () => openTown(element.dataset.area);
+    element.onkeydown = (event) => {
+      if (["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        openTown(element.dataset.area);
+      }
+    };
+  });
+  dialog.querySelectorAll("[data-pet]").forEach((element) => {
+    const pet = () => {
+      sound("happy");
+      element.classList.add("petting");
+      setTimeout(() => element.classList.remove("petting"), 650);
+    };
+    element.onclick = pet;
+    element.onkeydown = (event) => {
+      if (["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        pet();
+      }
+    };
+  });
+}
+function openTown(areaId = "map") {
   if (ensureDay()) render();
+  const showingMap = areaId === "map";
   const area = AREAS.find((item) => item.id === areaId),
     missions = area
       ? MISSIONS.filter((mission) => mission.area === area.id)
       : MISSIONS;
   const dialog = $("#town-dialog");
   dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">${t("adventuresDone", { done: state.completed.length })}</span><h2 id="town-title">${area ? areaName(area) : t("exploreTown")}</h2></div><button class="icon-button" data-close aria-label="${t("close")}">${icon("close")}</button></div>
-    <div class="area-tabs"><button data-filter="all" class="${area ? "" : "chosen"}">${t("allPlaces")}</button>${AREAS.map((item) => `<button data-filter="${item.id}" class="${area?.id === item.id ? "chosen" : ""}">${areaName(item)}</button>`).join("")}</div>
+    <div class="area-tabs" role="group" aria-label="${t("exploreTown")}">${[
+      ["map", t("townMap")],
+      ["all", t("allPlaces")],
+      ...AREAS.map((item) => [item.id, areaName(item)]),
+    ].map(([id, label]) => `<button data-filter="${id}" aria-pressed="${id === areaId}" class="${id === areaId ? "chosen" : ""}">${label}</button>`).join("")}</div>
+    <div class="dialog-toast" role="status"></div>
+    ${showingMap ? `<div class="map-wrap">${townMap()}</div>` : `
     <p class="town-instruction">${state.preferences.freeplay ? t("freeplayHint") : t("lockedHint")}</p>
     <div class="mission-grid">${missions
       .map((baseMission) => {
@@ -440,7 +454,8 @@ function openTown(areaId = "all") {
           available = !!run || complete || state.preferences.freeplay;
         return `<button class="mission-tile ${available ? "" : "locked"}" data-mission="${mission.id}" ${available ? "" : 'aria-disabled="true"'}><div class="mission-tile-art" style="--tile:${mission.color}">${picture(mission.character)}${complete ? `<span class="tile-check">${icon("check")}</span>` : available ? `<span class="tile-play">${icon("play")}</span>` : lockIcon}</div><strong>${escape(mission.title)}</strong><span>${run && !presentationComplete(run) ? t("readyRescue") : complete ? t("happyEnding") : state.preferences.freeplay ? t("letsPlay") : t("taskUnlock")}</span></button>`;
       })
-      .join("")}</div>`;
+      .join("")}</div>`}`;
+  if (showingMap) bindTownMap(dialog);
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
   dialog
     .querySelectorAll("[data-filter]")
@@ -474,6 +489,9 @@ function openTown(areaId = "all") {
       }),
   );
   if (!dialog.open) dialog.showModal();
+  const selected = dialog.querySelector(".area-tabs .chosen");
+  selected.focus({ preventScroll: true });
+  selected.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
 }
 function openParents() {
   if (ensureDay()) render();
@@ -490,6 +508,7 @@ function openParents() {
   const dialog = $("#parent-dialog"),
     tasks = state.routines[state.mode];
   dialog.innerHTML = `<div class="sheet-header"><div><span class="eyebrow">${t("littleHelp")}</span><h2 id="parent-title">${t("grownups")}</h2></div><button class="icon-button" data-close aria-label="${t("close")}">${icon("close")}</button></div>
+    <div class="dialog-toast" role="status"></div>
     <label class="setting-toggle"><span><strong>${t("playTogether")}</strong><small>${t("openFifty")}</small></span><input type="checkbox" id="freeplay" ${state.preferences.freeplay ? "checked" : ""}></label>
     <div class="editor-heading"><h3>${t("editRoutine", { mode: t(state.mode).toLowerCase() })}</h3><span>${t("taskLimit", { count: tasks.length })}</span></div>
     <p class="editor-note">${t("editorHint")}</p>
@@ -572,7 +591,7 @@ function openParents() {
   if (!dialog.open) dialog.showModal();
 }
 function showParade() {
-  if ($("#parade-dialog").open) return;
+  if ($("#parade-dialog").open || !canParade()) return;
   if (!state.pendingParade) {
     state.pendingParade = {
       key: paradeKey(),
@@ -610,7 +629,12 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !game && ensureDay()) render();
 });
 window.addEventListener("blur", () => clearTimeout(parentHold));
+let parentClosedForSync = false;
 $("#parent-dialog").addEventListener("close", () => {
+  if (parentClosedForSync) {
+    parentClosedForSync = false;
+    return;
+  }
   render();
   if (canParade()) showParade();
 });
@@ -622,8 +646,9 @@ function synchronize() {
   parade = null;
   window.speechSynthesis?.cancel();
   reloadState();
+  if ($("#parent-dialog").open) parentClosedForSync = true;
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
-  render();
+  render({ refreshDay: false });
   toast(t("changedTab"));
 }
 window.addEventListener("storage", (event) => {

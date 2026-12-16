@@ -37,5 +37,6 @@ short missions where the child helps a character and sees the result.
   and [CHANGELOG.md](CHANGELOG.md) as appropriate.
 - Keep a short temporary in-repository progress note for work spanning sessions.
   Remove it when the milestone is complete.
-- Keep work in the checkout. Make local commits when authorized. Push or deploy
-  only with explicit authorization. GitHub Pages publishes from `main`.
+- After making code changes, verify them, commit the related work, and push
+  to GitHub. This is the owner’s standing instruction for Rescue Town.
+  GitHub Pages publishes from `main`. Confirm publication for live-site changes.

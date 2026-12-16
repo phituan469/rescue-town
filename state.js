@@ -22,10 +22,6 @@ const DEFAULT_ROUTINES = {
   morning: ["pee", "teeth", "water", "food", "water", "potty"],
   night: ["food", "water", "pee", "potty", "teeth"],
 };
-const PREVIOUS_DEFAULT_ROUTINES = {
-  morning: ["pee", "teeth", "water", "dressed"],
-  night: ["tidy", "bath", "teeth", "bed"],
-};
 export function localDay() {
   const date = new Date();
   return [
@@ -176,7 +172,8 @@ function load() {
       mission: mission.id,
       stage: done ? 2 : run.stage === 1 || solved.length ? 1 : 0,
       solved: done
-        ? Array.from({ length: mission.count }, (_, index) => index)
+        ? [...solved, ...Array.from({ length: mission.count }, (_, index) => index)
+            .filter((index) => !solved.includes(index))]
         : solved,
       done,
       freeplay: run.freeplay === true,
@@ -238,7 +235,7 @@ function load() {
   );
   result.parades = Array.isArray(saved.parades)
     ? [
-        ...new Set(saved.parades.filter((key) => typeof key === "string")),
+        ...new Set(saved.parades.filter((key) => typeof key === "string").map(normalizeParadeKey)),
       ].slice(-20)
     : [];
   const pending = record(saved.pendingParade);
@@ -250,8 +247,9 @@ function load() {
     const missions = pending.missions
       .filter((id) => missionById(id))
       .slice(0, 10);
-    if (missions.length && !result.parades.includes(pending.key))
-      result.pendingParade = { key: pending.key, missions };
+    const key = normalizeParadeKey(pending.key);
+    if (missions.length && !result.parades.includes(key))
+      result.pendingParade = { key, missions };
   }
   const preferences = record(saved.preferences);
   result.preferences = {
@@ -271,8 +269,10 @@ export function save() {
       return false;
     }
     const snapshot = JSON.stringify(state);
-    localStorage.setItem(STORAGE_KEY, snapshot);
-    savedSnapshot = snapshot;
+    if (snapshot !== savedSnapshot) {
+      localStorage.setItem(STORAGE_KEY, snapshot);
+      savedSnapshot = snapshot;
+    }
     storageFailed = false;
     return true;
   } catch {
@@ -324,15 +324,13 @@ export function addTask(mode, type) {
   appendTask(mode, type);
   return save() || storageFailed;
 }
-export function ensureDay() {
+export function ensureDay(persist = true) {
   const today = localDay();
   if (state.date === today) return false;
   const types = Object.fromEntries(
     ["morning", "night"].map((mode) => [
       mode,
-      usesPreviousDefaults(mode)
-        ? DEFAULT_ROUTINES[mode]
-        : state.routines[mode].map((task) => task.type),
+      state.routines[mode].map((task) => task.type),
     ]),
   );
   state.date = today;
@@ -350,10 +348,10 @@ export function ensureDay() {
     .slice(0, -60)
     .forEach(([id]) => delete state.runs[id]);
   state.parades = state.parades.slice(-20);
-  save();
+  if (persist) save();
   return true;
 }
-function initialize() {
+function initialize(persist) {
   if (needsDefaults) {
     for (const mode of ["morning", "night"])
       for (const type of DEFAULT_ROUTINES[mode]) appendTask(mode, type);
@@ -366,33 +364,17 @@ function initialize() {
       );
     if (duplicate) duplicate.mission = chooseMission("night");
     needsDefaults = false;
-  } else {
-    for (const mode of ["morning", "night"]) {
-      if (
-        usesPreviousDefaults(mode) &&
-        state.routines[mode].every((task) => !task.done && !state.runs[task.id])
-      ) {
-        state.routines[mode] = [];
-        for (const type of DEFAULT_ROUTINES[mode]) appendTask(mode, type);
-      }
-    }
   }
-  ensureDay();
-  save();
-}
-function usesPreviousDefaults(mode) {
-  const tasks = state.routines[mode],
-    previous = PREVIOUS_DEFAULT_ROUTINES[mode];
-  return (
-    tasks.length === previous.length &&
-    tasks.every((task, i) => task.type === previous[i])
-  );
+  // Existing saves do not identify whether a preset was customized.
+  // Keep saved routines and use defaults only for a new installation.
+  ensureDay(false);
+  if (persist) save();
 }
 export function reloadState() {
   state = load();
-  initialize();
+  initialize(false);
 }
-initialize();
+initialize(true);
 export function finishTask(taskId) {
   ensureDay();
   const task = Object.values(state.routines)
@@ -449,14 +431,16 @@ export const readyRuns = () =>
   Object.values(state.runs).filter(
     (run) => !presentationComplete(run) && !run.freeplay,
   );
+function normalizeParadeKey(key) {
+  const parts = key.split(":");
+  const [mode, ids] = /^\d{4}-\d{2}-\d{2}$/.test(parts[0]) ? parts.slice(1) : parts;
+  const taskIds = ids?.split(",");
+  return Object.hasOwn(MODES, mode) && taskIds?.every(validId)
+    ? mode + ":" + taskIds.sort().join(",")
+    : key;
+}
 export function paradeKey() {
-  return (
-    state.date +
-    ":" +
-    state.mode +
-    ":" +
-    state.routines[state.mode].map((task) => task.id).join(",")
-  );
+  return state.mode + ":" + state.routines[state.mode].map((task) => task.id).sort().join(",");
 }
 export function canParade() {
   if (state.pendingParade) return true;

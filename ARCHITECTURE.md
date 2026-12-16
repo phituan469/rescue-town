@@ -6,11 +6,11 @@ dialogs. The site runs as static files under the GitHub Pages project path.
 
 | Area | Source |
 | --- | --- |
-| Catalog | `missions.js` combines the original 50 and the 50 in `additional-missions.js`. Steps specify their activity, prop, count, scene, and prompts. `outcome-config.js` supplies outcomes for the original missions. |
+| Catalog | `missions.js` combines the original 50 and the 50 in `additional-missions.js`. Steps specify their activity, prop, count, and prompts, plus scene options when needed. `outcome-config.js` supplies outcomes for the original missions. |
 | Language | `i18n.js` supplies shared UI and accessible labels. `mission-translations.js` supplies Swedish mission text. Additional mission steps carry both languages together. |
 | Gameplay | `game/engine.js` renders stages and handles placement, washing, finding, and guiding. `game/activities.js` contains other controls and scene art. `game/collections.js` renders shared delivery destinations and collected items. |
-| Presentation | `game/art.js`, `game/extra-art.js`, and `game/actors.js` supply SVG art. `game/outcomes.js` and `game/parade.js` use the visibility-aware timeline in `game/timeline.js`. |
-| Persistence | `state.js` owns tasks, mission assignment, runs, completion records, and preferences. It validates local storage and detects stale writes. |
+| Presentation | `game/art.js`, `game/extra-art.js`, and `game/actors.js` supply SVG art. `game/outcomes.js` and `game/parade.js` use shared motion and hearts from `game/celebration.js` and the visibility-aware timeline in `game/timeline.js`. |
+| Persistence | `state.js` owns tasks, mission assignment, runs, completion records, and preferences. It normalizes local storage and checks for stale snapshots. The grown-up editor still updates some task fields directly in `app.js`. |
 
 ## Mission lifecycle
 
@@ -22,7 +22,10 @@ run's variation seed to restore the scene. It saves accepted actions
 immediately. The final accepted action sets the completion credit and outcome
 phase together. The outcome, thank-you, and completion phases can be resumed.
 A routine finale becomes eligible once all linked rescues finish their
-presentations.
+presentations, and the town offers it even after a reload. The app records
+a pending finale when opening it. Its mode and sorted task occurrence IDs
+identify the celebration, including across edits that only reorder tasks.
+Previously saved date-based keys normalize to this identity.
 
 Placement saves source-piece identity separately from the destination slot in
 `run.details`. Earlier saves without assignments restore pieces to their
@@ -36,3 +39,16 @@ also capture partial pours and turns where the gesture needs several actions.
 Keep stable action IDs when editing steps. If an existing step's action count
 or meaning changes, migrate affected saves in `state.js` and exercise recovery
 through the app in `tests/regression.cjs`.
+
+
+## Release and persistence boundaries
+
+GitHub Pages publishes the root of `main`. The Playwright suite runs locally
+against a temporary static server. See [README.md](README.md) for setup and
+[CODE_REVIEW.md](CODE_REVIEW.md) for open findings.
+
+A storage write compares its original snapshot to the current local storage
+value before writing the updated state. These are separate operations.
+On a storage event the app reloads state and closes stale dialogs. A tab
+receiving a storage event normalizes its in-memory state without writing it
+back. Completed runs retain the recorded order of their accepted actions.

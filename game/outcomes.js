@@ -6,8 +6,9 @@ import {
   sceneBackground,
   COLORS,
 } from "./art.js";
-import { actor, poseActor, PASSENGERS } from "./actors.js";
+import { actor, isVehicle, poseActor, PASSENGERS } from "./actors.js";
 import { timeline } from "./timeline.js";
+import { bindHeartBurst, celebrationMotion, heartBurstMarkup } from "./celebration.js";
 import { stageScenery } from "./activities.js";
 import { t } from "../i18n.js";
 import { buildingPlatform, collectedItems } from "./collections.js";
@@ -792,33 +793,30 @@ export function thanksScene(mission) {
         g(prop("star", COLORS[i % 4]), 230 + i * 90, 100 + (i % 2) * 35, 0.25),
       )
       .join("") +
+    heartBurstMarkup() +
     g(
       actor(mission.character, {
         bandages: mission.id === "dino-bandage",
         toys: mission.id === "octopus-toys",
       }),
       450,
-      285,
+      300,
       2.7,
-      'data-thanks-actor role="button" tabindex="0" aria-label="' +
-        t("repeatThanks") +
-        '"',
-    ) +
-    g(prop("heart"), 535, 205, 0.55, 'data-thanks-heart pointer-events="none"')
+      `data-thanks-actor data-vehicle="${isVehicle(mission.character)}"`,
+    )
   );
 }
 export function playThanks(svg, onComplete) {
-  const friend = svg.querySelector("[data-thanks-actor]"),
-    heart = svg.querySelector("[data-thanks-heart]");
+  const friend = svg.querySelector("[data-thanks-actor]");
+  const vehicle = friend.dataset.vehicle === "true";
+  const hearts = bindHeartBurst(svg, { x: 450, y: 275, width: 315, height: 204 });
   return timeline(
-    1900,
+    6000,
     (u) => {
+      const { x, y, angle } = celebrationMotion(u, vehicle);
+      friend.setAttribute("transform", `translate(${450 + x} ${300 + y}) rotate(${angle}) scale(2.7)`);
       poseActor(friend, "thanks", u);
-      heart?.setAttribute(
-        "transform",
-        `translate(${535 + u * 14} ${235 - u * 100}) scale(${0.4 + u * 0.3})`,
-      );
-      heart?.setAttribute("opacity", String(Math.sin(Math.PI * u)));
+      hearts(u);
     },
     onComplete,
   );

@@ -289,6 +289,10 @@ async function finishActivity(page) {
   }
   await page.locator(".finish-game").waitFor();
 }
+async function openAllPlaces(page) {
+  await page.locator("#explore-town").click();
+  await page.locator('#town-dialog [data-filter="all"]').click();
+}
 async function newPage(viewport = { width: 1440, height: 1100 }) {
   const context = await browser.newContext({
     viewport,
@@ -297,7 +301,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
   });
   const page = await context.newPage(),
     errors = [];
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(15000);
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("response", (response) => {
     if (response.status() >= 400)
@@ -316,7 +320,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
   });
   fs.mkdirSync(path.join(root, "test-results"), { recursive: true });
   await check(
-    "Requested routine defaults preserve repeated water, custom lists, and in-progress legacy rescues",
+    "New routine defaults preserve repeated water and existing legacy-shaped custom saves",
     async () => {
       const { page, context, errors } = await newPage();
       const morning = ["pee", "teeth", "water", "food", "water", "potty"];
@@ -387,17 +391,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
           },
           { started },
         );
-      await seedLegacy(false);
+      const customPreset = await seedLegacy(false);
       await page.reload();
       data = await saved(page);
-      assert.deepEqual(
-        data.routines.morning.map((task) => task.type),
-        morning,
-      );
-      assert.deepEqual(
-        data.routines.night.map((task) => task.type),
-        night,
-      );
+      assert.deepEqual(data.routines, customPreset.routines);
       const underway = await seedLegacy(true);
       await page.reload();
       data = await saved(page);
@@ -414,7 +411,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       data = await saved(page);
       assert.deepEqual(
         data.routines.morning.map((task) => task.type),
-        morning,
+        underway.routines.morning.map((task) => task.type),
       );
       assert.deepEqual(
         data.routines.night.map((task) => task.type),
@@ -436,7 +433,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="crane-blocks"]').click();
       await page.locator("[data-hello]").press("Enter");
       for (const index of [2, 0])
@@ -449,7 +446,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       const partial = await page.locator("[data-collected-items]").innerHTML();
       await page.locator(".game-close").click();
       await page.reload();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="crane-blocks"]').click();
       assert.equal(
         await page.locator("[data-collected-items]").innerHTML(),
@@ -483,7 +480,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator(".skip-presentation").click();
       await page.locator(".skip-presentation").click();
       await page.locator(".finish-game").click();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="bus-wheels"]').click();
       await page.locator("[data-hello]").press("Enter");
       for (let i = 0; i < 3; i++) {
@@ -520,11 +517,27 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         path: path.join(root, "test-results/desktop.png"),
         fullPage: true,
       });
-      await page.locator("#all-missions").click();
+      assert.equal(await page.locator("#app .town-map, #app .next-adventure").count(), 0);
+      await page.locator("#explore-town").click();
+      const filters = page.locator("#town-dialog [data-filter]");
+      assert.deepEqual(await filters.allTextContents().then((labels) => labels.slice(0, 2)), [
+        "Map", "All places",
+      ]);
+      assert.equal(await filters.first().getAttribute("aria-pressed"), "true");
+      assert.ok(await page.locator("#town-dialog .town-map").isVisible());
+      const pin = page.locator("#town-dialog [data-area]").first();
+      const area = await pin.getAttribute("data-area");
+      await pin.press("Enter");
+      assert.equal(await page.locator(`[data-filter="${area}"]`).getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("[data-mission]").count(), 10);
+      await page.locator('#town-dialog [data-filter="all"]').click();
       assert.equal(await page.locator("[data-mission]").count(), 100);
       await page.locator("#town-dialog [data-close]").click();
       for (const width of [390, 320, 768]) {
         await page.setViewportSize({ width, height: 844 });
+        await page.locator("#explore-town").click();
+        assert.ok(await page.locator("#town-dialog .town-map").isVisible());
+        await page.locator("#town-dialog [data-close]").click();
         await page.screenshot({
           path: path.join(root, `test-results/phone-${width}.png`),
           fullPage: true,
@@ -562,7 +575,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       for (const mission of missions) {
         await checkMission(page, mission.id, "en", async () => {
           console.log("Playing " + mission.id);
-          await page.locator("#all-missions").click();
+          await openAllPlaces(page);
           await page.locator(`[data-mission="${mission.id}"]`).click();
           const friend = await point(page, "[data-hello]");
           await page.mouse.click(friend.x, friend.y);
@@ -788,7 +801,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="duckling-home"]').click();
       const duck = await point(page, "[data-hello]");
       await touch("touchStart", duck);
@@ -853,7 +866,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         "Kissa",
       );
       assert.deepEqual((await saved(page)).routines, initial.routines);
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       const translations = await page.evaluate(async () => {
         const { MISSIONS } = await import("./missions.js");
         const { SWEDISH_MISSIONS } = await import("./mission-translations.js");
@@ -972,7 +985,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       });
       for (const mission of missions) {
         await checkMission(page, mission.id, "sv", async () => {
-          await page.locator("#all-missions").click();
+          await openAllPlaces(page);
           await page.locator(`[data-mission="${mission.id}"]`).click();
           assert.equal(
             await page.locator("#mission-title").textContent(),
@@ -1043,12 +1056,9 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.ok((await saved(page)).runs["task-kept"]);
       assert.equal((await saved(page)).runs["old-0"], undefined);
       await page.locator('[data-mode="anytime"]').click();
-      await page.locator('.task-card [data-open-run="task-kept"]').click();
-      await page.locator(".finish-game").waitFor();
-      await page.locator(".finish-game").click();
-      if (await page.locator("#parade-dialog").isVisible())
-        await page.locator("#parade-finish").click();
-      await page.locator("#all-missions").click();
+      assert.equal(await page.locator('.task-card [data-open-run="task-kept"]').count(), 0);
+      assert.ok(await page.locator('.task-card[data-task="task-kept"].task-done').isVisible());
+      await openAllPlaces(page);
       assert.equal(
         await page
           .locator('[data-mission="kitten-tree"]')
@@ -1296,6 +1306,172 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await context.close();
     },
   );
+  async function openPracticeFixture(page, mission, solved) {
+    await page.evaluate(({ mission, solved }) => {
+      const key = "rescue-town-v1";
+      const data = JSON.parse(localStorage.getItem(key));
+      data.preferences.freeplay = true;
+      data.preferences.sound = false;
+      data.runs["play-review"] = {
+        taskId: "play-review", mission, solved, stage: 1, freeplay: true,
+      };
+      localStorage.setItem(key, JSON.stringify(data));
+    }, { mission, solved });
+    await page.reload();
+    await openPracticeTile(page, mission);
+  }
+
+  async function openPracticeTile(page, mission) {
+    await openAllPlaces(page);
+    await page.locator(`[data-mission="${mission}"]`).click();
+  }
+
+  await check(
+    "Turn activities accept mouse, touch, keyboard, cancellation, and restore a count-based ring",
+    async () => {
+      const { page, context, errors } = await newPage({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openPracticeFixture(page, "cement-mixer", [0, 1]);
+      const wheel = page.locator("[data-turn]");
+      const ring = page.locator("[data-turn-progress]");
+      await wheel.click();
+      assert.equal(await ring.getAttribute("stroke-dasharray"), "0.25 1");
+      await wheel.tap();
+      await wheel.press("Enter");
+      assert.equal(await page.locator(".action-count").textContent(), "3 / 4");
+      assert.equal(await ring.getAttribute("stroke-dasharray"), "0.75 1");
+      await page.reload();
+      await openPracticeTile(page, "cement-mixer");
+      assert.equal(await ring.getAttribute("stroke-dasharray"), "0.75 1");
+      const cdp = await context.newCDPSession(page);
+      const center = await point(page, "[data-turn]");
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchStart", touchPoints: [center],
+      });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+      assert.equal(await page.locator(".action-count").textContent(), "3 / 4");
+      await wheel.click();
+      await page.locator('[data-activity="fill"]').waitFor();
+      await page.locator(".game-close").press("Enter");
+      await openPracticeFixture(page, "harbor-drawbridge", []);
+      await page.locator("[data-turn]").click();
+      assert.equal(await ring.getAttribute("stroke-dasharray"), "0.5 1");
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Passive tabs preserve an active out-of-order bell outcome",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await openPracticeFixture(page, "practice-bell", []);
+      const observer = await context.newPage();
+      await observer.goto(base + "/rescue-town/");
+      await observer.locator("#explore-town").waitFor();
+      for (const bell of [2, 0, 1])
+        await page.locator(`[data-bell="${bell}"]`).press("Enter");
+      await observer.waitForFunction(async () => (await import("./state.js")).state.runs["play-review"]?.done);
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      assert.deepEqual((await saved(page)).runs["play-review"].solved, [2, 0, 1]);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "A finale is offered after reload, and an earned Any-time finale survives legacy key migration and reordering",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.evaluate(() => {
+        const key = "rescue-town-v1";
+        const data = JSON.parse(localStorage.getItem(key));
+        data.mode = "anytime";
+        data.preferences.sound = false;
+        data.routines.anytime = ["kitten-tree", "train-tickets"].map((mission, index) => ({
+          id: "task-anytime-" + index, mission, type: "water", done: true,
+        }));
+        data.runs = Object.fromEntries(data.routines.anytime.map((task) => [
+          task.id, { taskId: task.id, mission: task.mission, done: true, stage: 2, phase: "complete" },
+        ]));
+        localStorage.setItem(key, JSON.stringify(data));
+      });
+      await page.reload();
+      await page.locator("#resume-parade").click();
+      await page.locator(".parade-skip").click();
+      await page.locator("#parade-finish").click();
+      assert.equal((await saved(page)).parades.length, 1);
+      await page.evaluate(() => {
+        const key = "rescue-town-v1";
+        const data = JSON.parse(localStorage.getItem(key));
+        data.date = "2020-01-01";
+        data.routines.anytime.reverse();
+        data.parades = ["2020-01-01:anytime:task-anytime-1,task-anytime-0"];
+        localStorage.setItem(key, JSON.stringify(data));
+      });
+      await page.reload();
+      await page.locator(".task-card").first().waitFor();
+      assert.deepEqual((await saved(page)).parades, ["anytime:task-anytime-0,task-anytime-1"]);
+      assert.equal(await page.locator("#resume-parade").count(), 0);
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Modal instructions, notices, keyboard focus, and reduced-motion feedback stay usable",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.evaluate(() => {
+        Element.prototype.scrollIntoView = (options) => { window.testScrollBehavior = options.behavior; };
+      });
+      await page.locator("#routine-tab").press("Enter");
+      assert.equal(await page.evaluate(() => window.testScrollBehavior), "instant");
+      await page.locator('[data-language="sv"]').press("Enter");
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.language), "sv");
+      await page.locator('[data-language="en"]').press("Enter");
+      await openAllPlaces(page);
+      await page.locator('[data-mission="practice-bell"]').press("Enter");
+      const notice = page.locator("#town-dialog .dialog-toast");
+      assert.equal(await notice.getAttribute("role"), "status");
+      assert.match(await notice.textContent(), /This adventure opens/);
+      assert.equal(await page.locator("#toast").isVisible(), false);
+      await page.locator("#town-dialog [data-close]").press("Enter");
+
+      await openPracticeFixture(page, "puppy-bubbles", [0, 1, 2, 3, 4, 5]);
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.bubble), "1");
+      assert.equal(await page.locator('[data-bubble="0"]').getAttribute("tabindex"), "-1");
+      await page.keyboard.press("Enter");
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.bubble), "2");
+      await page.locator(".game-close").press("Enter");
+
+      await openPracticeFixture(page, "bunny-lunch", []);
+      assert.match(await page.locator("#mission-instruction").textContent(), /carrots/);
+      assert.equal(await page.locator(".replay-instruction").getAttribute("aria-describedby"), "mission-instruction");
+      await page.locator('[data-piece="0"]').press("Enter");
+      await page.locator('[data-target="0"]').press("Enter");
+      await page.locator(".delivery-heart").waitFor({ state: "attached" });
+      await page.locator(".delivery-heart").waitFor({ state: "detached" });
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "A hatching shell redraws every earned crack after reload",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await openPracticeFixture(page, "hatching-egg", [0, 1, 2, 3]);
+      const shell = page.locator("[data-tap]");
+      await shell.press("Enter");
+      await shell.press("Enter");
+      const cracks = shell.locator('path[stroke="#ae9978"]');
+      assert.equal(await cracks.count(), 2);
+      await page.reload();
+      await openPracticeTile(page, "hatching-egg");
+      assert.equal(await cracks.count(), 2);
+      assert.equal(await page.locator(".action-count").textContent(), "2 / 3");
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
   await check(
     "Train accepts shuffled tickets and passengers and restores their actual slots",
     async () => {
@@ -1305,7 +1481,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
       const open = async () => {
-        await page.locator("#all-missions").click();
+        await openAllPlaces(page);
         await page.locator('[data-mission="train-tickets"]').click();
       };
       const piece = (i) => page.locator(`[data-piece="${i}"]`);
@@ -1378,7 +1554,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       });
       await page.reload();
       const open = async (mission) => {
-        await page.locator("#all-missions").click();
+        await openAllPlaces(page);
         await page.locator(`[data-mission="${mission}"]`).click();
       };
       const ring = (i) => page.locator(`[data-bell="${i}"]`).press("Enter");
@@ -1417,7 +1593,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
       const open = async () => {
-        await page.locator("#all-missions").click();
+        await openAllPlaces(page);
         await page.locator('[data-mission="paint-road"]').click();
       };
       await open();
@@ -1469,9 +1645,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(catalog.unique, 100);
       assert.deepEqual(catalog.areas, Array(10).fill(10));
       assert.ok(catalog.valid);
+      await page.locator("#explore-town").click();
       assert.ok(
         (
-          await page.locator("[data-area]").first().getAttribute("aria-label")
+          await page.locator("#town-dialog [data-area]").first().getAttribute("aria-label")
         ).includes("of 10"),
       );
       assert.deepEqual(errors, []);
@@ -1513,7 +1690,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.ok(!(await page.locator("#parade-dialog").isVisible()));
       await page.locator(`.task-card [data-open-run="${id}"]`).click();
       await page.locator(".finish-game").waitFor();
-      await page.locator(".repeat-thanks").click();
+      assert.equal(await page.locator(".repeat-thanks").count(), 0);
       assert.equal((await saved(page)).plays["kitten-tree"], 1);
       await page.locator(".finish-game").click();
       await page.locator("#parade-dialog[open]").waitFor();
@@ -1535,6 +1712,74 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(data.pendingParade, null);
       await page.reload();
       assert.ok(!(await page.locator("#parade-dialog").isVisible()));
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Six-second thank-yous give animals two jumps, vehicles a long wiggle, and both radial hearts",
+    async () => {
+      const { page, context, errors } = await newPage({ width: 390, height: 844 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.clock.install({ time: new Date() });
+      const openThanks = async (missionId) => {
+        if (await page.locator("#mission-dialog").isVisible())
+          await page.locator(".game-close").press("Enter");
+        await page.evaluate((mission) => {
+          const key = "rescue-town-v1";
+          const data = JSON.parse(localStorage.getItem(key));
+          const task = data.routines.morning[0];
+          task.mission = mission;
+          task.done = true;
+          data.preferences.sound = false;
+          data.runs[task.id] = {
+            taskId: task.id, mission, done: true, stage: 2, phase: "thanks",
+          };
+          localStorage.setItem(key, JSON.stringify(data));
+        }, missionId);
+        await page.reload();
+        await page.locator(".task-card [data-open-run]").first().press("Enter");
+      };
+      const actor = page.locator("[data-thanks-actor]");
+      const pose = () => actor.evaluate((node) => {
+        const transforms = node.transform.baseVal;
+        return { y: transforms.getItem(0).matrix.f, angle: transforms.getItem(1).angle };
+      });
+      const visibleHearts = () => page.locator("[data-celebration-heart]").evaluateAll((nodes) =>
+        nodes.filter((node) => +node.getAttribute("opacity") > 0.2).length,
+      );
+
+      await openThanks("bunny-lunch");
+      await page.clock.runFor(1300);
+      assert.ok((await pose()).y < 245);
+      assert.ok(await visibleHearts() > 8);
+      await page.locator("#mission-dialog").screenshot({
+        path: path.join(root, "test-results/thank-you-bunny.png"),
+      });
+      await page.clock.runFor(1200);
+      assert.equal((await pose()).y, 300);
+      await page.clock.runFor(1300);
+      assert.ok((await pose()).y < 250);
+      assert.ok(await visibleHearts() > 8);
+      await page.clock.runFor(1800);
+      assert.equal(await page.locator(".game-shell").getAttribute("data-phase"), "thanks");
+      await page.clock.runFor(700);
+      await page.locator(".finish-game").waitFor();
+      assert.equal(await page.locator(".repeat-thanks").count(), 0);
+      assert.equal(await actor.getAttribute("tabindex"), null);
+      assert.equal((await saved(page)).plays["bunny-lunch"], 1);
+
+      await openThanks("train-tickets");
+      await page.clock.runFor(900);
+      assert.ok(Math.abs((await pose()).angle) > 7);
+      assert.ok(await visibleHearts() > 8);
+      await page.clock.runFor(3550);
+      assert.ok(Math.abs((await pose()).angle) > 7);
+      assert.equal((await pose()).y, 300);
+      await page.clock.runFor(1150);
+      assert.equal(await page.locator(".game-shell").getAttribute("data-phase"), "thanks");
+      await page.clock.runFor(700);
+      await page.locator(".finish-game").waitFor();
       assert.deepEqual(errors, []);
       await context.close();
     },
@@ -1604,7 +1849,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         });
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      await page.clock.runFor(3800);
+      await page.clock.runFor(8000);
       await page.locator(".finish-game").waitFor();
       await seed("dino-bandage");
       await page.clock.runFor(100);
@@ -1656,7 +1901,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="leaky-hydrant"]').click();
       await page.locator("[data-hello]").press("Enter");
       const before = await page
@@ -1676,7 +1921,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       );
       await page.locator(".game-close").click();
       await page.reload();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="leaky-hydrant"]').click();
       assert.equal(
         Object.values((await saved(page)).runs).find(
@@ -1752,10 +1997,23 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       );
       assert.equal(await page.locator("[data-parade-friend]").count(), 6);
       await page.clock.runFor(2200);
+      const confetti = page.locator("[data-parade-confetti]").first();
+      const confettiY = () => confetti.evaluate((node) => node.transform.baseVal.getItem(0).matrix.f);
+      const beforeFall = await confettiY();
+      await page.clock.runFor(200);
+      assert.ok((await confettiY()) > beforeFall + 15);
+      assert.ok(await page.locator("[data-parade-confetti]").count() > 30);
+      const hearts = page.locator("[data-celebration-heart]");
+      assert.ok(await hearts.evaluateAll((nodes) =>
+        nodes.filter((node) => +node.getAttribute("opacity") > 0.2).length > 8,
+      ));
       await page.locator("#parade-dialog").screenshot({
         path: path.join(root, "test-results/swedish-six-friends.png"),
       });
-      await page.clock.runFor(4500);
+      await page.clock.runFor(5000);
+      assert.ok(await page.locator("#parade-finish").isDisabled());
+      assert.equal((await saved(page)).parades.length, 0);
+      await page.clock.runFor(900);
       assert.equal((await saved(page)).parades.length, 1);
       await page.locator("#parade-finish").click();
       assert.deepEqual(errors, []);
@@ -1770,7 +2028,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="milk-delivery"]').click();
       await page.locator("[data-hello]").press("Enter");
       const p = await point(page, '[data-fill="0"]');
@@ -1805,7 +2063,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       });
       await page.locator(".game-close").click();
       await page.reload();
-      await page.locator("#all-missions").click();
+      await openAllPlaces(page);
       await page.locator('[data-mission="milk-delivery"]').click();
       assert.equal(
         Number(await page.locator('[data-liquid="0"]').getAttribute("height")),
@@ -1891,6 +2149,11 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     await browser?.close();
     sockets.forEach((socket) => socket.destroy());
     server.close();
+    if (!results.length && process.env.REGRESSION_FILTER) {
+      const error = `No regression checks matched ${process.env.REGRESSION_FILTER}`;
+      console.error(error);
+      results.push({ name: "regression filter", pass: false, error });
+    }
     const report = {
       passed: results.filter((item) => item.pass).length,
       failed: results.filter((item) => !item.pass).length,

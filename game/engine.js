@@ -179,9 +179,9 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
                 : activityScene());
     dialog.innerHTML = `<div class="game-shell" data-phase="${current}">
       <header class="game-header"><button class="icon-button game-close" aria-label="${t("returnTown")}">${closeIcon}</button><div><span class="eyebrow">${current === "thanks" || current === "complete" ? t("thankYou") : current === "outcome" ? t("yourMission") : run.freeplay ? t("playTogether") : t("yourMission")}</span><h2 id="mission-title">${escape(story.title)}</h2></div><button class="icon-button game-sound" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button></header>
-      <button class="game-instruction" aria-label="${t("repeatInstruction")}">${escape(instruction)}<span aria-hidden="true">♪</span></button>
+      <div class="game-instruction"><p id="mission-instruction">${escape(instruction)}</p><button class="replay-instruction" aria-label="${t("repeatInstruction")}" aria-describedby="mission-instruction"><span aria-hidden="true">♪</span></button></div>
       <div class="game-canvas"><svg id="game-svg" viewBox="${matchMedia("(max-width:780px)").matches ? "100 25 700 525" : `0 0 ${WIDTH} ${HEIGHT}`}" role="group" aria-label="${escape(story.title)}" data-mission="${story.id}" data-activity="${mission.activity}" data-step="${mission.stepIndex}">${scene}</svg>${current === "activity" && run.stage === 1 && ["wash", "uncover"].includes(mission.activity) ? `<div class="gesture-hint">${t("touchRub")}</div>` : ""}</div>
-      <footer class="game-footer">${presenting ? `<div class="rescue-stamp">${propStar} ${t("rescueComplete")}</div><button class="secondary skip-presentation">${t("skip")}</button>` : current === "complete" ? `<button class="secondary repeat-thanks">${t("repeatThanks")}</button><button class="primary finish-game">${t("backRoutine")}</button>` : `<div class="mission-steps"><span class="${run.stage === 0 ? "current" : "complete"}">${t("sayHello")}</span><i></i><span class="${run.stage === 1 ? "current" : ""}">${story.steps.length > 1 && run.stage === 1 ? t("part", { part: mission.stepIndex + 1, parts: story.steps.length }) : t("lendHand")}</span><i></i><span>${t("happyEnding")}</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${localSolved()} / ${count}</div>` : ""}`}</footer>
+      <footer class="game-footer">${presenting ? `<div class="rescue-stamp">${propStar} ${t("rescueComplete")}</div><button class="secondary skip-presentation">${t("skip")}</button>` : current === "complete" ? `<button class="primary finish-game">${t("backRoutine")}</button>` : `<div class="mission-steps"><span class="${run.stage === 0 ? "current" : "complete"}">${t("sayHello")}</span><i></i><span class="${run.stage === 1 ? "current" : ""}">${story.steps.length > 1 && run.stage === 1 ? t("part", { part: mission.stepIndex + 1, parts: story.steps.length }) : t("lendHand")}</span><i></i><span>${t("happyEnding")}</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${localSolved()} / ${count}</div>` : ""}`}</footer>
     </div>`;
     queueMicrotask(() => {
       if (!dialog.open) return;
@@ -193,12 +193,12 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
               ? ".finish-game"
               : run.stage === 0
                 ? "[data-hello]"
-                : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide],[data-rotate]:not(.activity-done),[data-bell]:not(.activity-done),[data-trace]:not(.activity-done),[data-fill],[data-turn],[data-bubble],[data-choice],[data-tap]',
+                : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide],[data-rotate]:not(.activity-done),[data-bell]:not(.activity-done),[data-trace]:not(.activity-done),[data-fill],[data-turn],[data-bubble]:not(.bubble-popped),[data-choice],[data-tap]',
         )
         ?.focus({ preventScroll: true });
     });
     dialog.querySelector(".game-close").onclick = exit;
-    dialog.querySelector(".game-instruction").onclick = () =>
+    dialog.querySelector(".replay-instruction").onclick = () =>
       narrate(instruction);
     if (current !== "complete") narrate(instruction);
     dialog.querySelector(".game-sound").onclick = () => {
@@ -221,21 +221,6 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         paint();
       });
     } else if (current === "complete") {
-      const repeat = () => {
-        presentation?.cancel();
-        narrate(t("thankYouVoice"));
-        sound(isVehicle(story.character) ? "toot" : "happy");
-        presentation = playThanks(svg, () => {});
-      };
-      dialog.querySelector(".repeat-thanks").onclick = repeat;
-      const friend = svg.querySelector("[data-thanks-actor]");
-      friend.onclick = repeat;
-      friend.onkeydown = (event) => {
-        if (["Enter", " "].includes(event.key)) {
-          event.preventDefault();
-          repeat();
-        }
-      };
       return;
     } else if (run.stage === 0) {
       const hello = () => {
@@ -784,7 +769,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     if (EXTRA_ACTIVITIES.includes(mission.activity)) {
       cleanup = bindExtra({
         svg,
-        mission,
+        mission: { ...mission, localSolved: localSolved() },
         run,
         solved,
         mark,
@@ -967,9 +952,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         sparkle.innerHTML = prop("heart");
         sparkle.classList.add("delivery-heart");
         svg.appendChild(sparkle);
-        sparkle.addEventListener("animationend", () => sparkle.remove(), {
-          once: true,
-        });
+        setTimeout(() => sparkle.remove(), 650);
       } else {
         svg.querySelector("[data-collected-items]").innerHTML =
           sharedContents([...stepProgress(mission, mission.offset), index]);

@@ -1,6 +1,20 @@
 # Rescue Town changelog
 
-## Unreleased
+## 16 December 2026 — Celebrations and reliability
+
+- Extended rescue thank-yous to six seconds with two animal jumps, a bigger
+  vehicle wiggle, and waves of hearts. Extended the routine finale to eight
+  seconds and added falling confetti.
+- Focused the home page on the checklist. Moved the map to the first tab in
+  Explore town and removed the next-adventure section and both replay buttons.
+- Preserved saved custom routines and made earned finales recoverable after
+  reload. Passive tabs no longer republish progress, and Any-time celebrations
+  keep the same identity across days and task reordering.
+- Restored pointer turning, live turn progress, and partial egg cracks. Improved
+  modal notices, keyboard focus, and reduced-motion feedback. An empty
+  regression filter now fails the run.
+
+## 16 December 2026 — Participation-first rescue missions
 
 - Simplified rescue activities across the 100-mission catalog. Interchangeable
   pieces snap into open spots, bells and path markers accept any order, and
@@ -10,6 +24,9 @@
   Older placements and bell saves remain playable.
 - Added repository guidance for resuming work and regression coverage for
   shuffled actions, placement recovery, and distinct bell credit.
+- Published on GitHub Pages in commit `f0c6862` after 26 regression groups and
+  200 bilingual playthroughs passed. Live smoke tests verified ticket placement
+  and out-of-order bells.
 
 ## Earlier milestones
 
