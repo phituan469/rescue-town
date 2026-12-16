@@ -14,6 +14,11 @@ Bedtime, and Any-time support up to ten tasks each, including repeated tasks.
 Each occurrence gets its own mission and saved progress. Missions can be
 chosen before completing a task. Undo is also available in the editor.
 
+Morning defaults to Pee, Brush teeth, Drink water, Eat, Drink water, Potty.
+Bedtime defaults to Eat, Drink water, Pee, Potty, Brush teeth. Untouched old
+default lists update automatically. An old default list already underway keeps
+today's progress and adopts the new list on the next day. Custom lists stay saved.
+
 Turn on **Play together** to open all 100 missions for free play. Free play
 preserves the routine checklist. Completed rescues can be revisited from the
 town map. A child's routine progress is kept separately from their missions.

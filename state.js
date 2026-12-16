@@ -4,7 +4,7 @@ export const TASKS = [
   { id: "pee", name: "Pee", icon: "🚽" },
   { id: "teeth", name: "Brush teeth", icon: "🪥" },
   { id: "water", name: "Drink water", icon: "💧" },
-  { id: "food", name: "Eat breakfast", icon: "🥣" },
+  { id: "food", name: "Eat", icon: "🥣" },
   { id: "dressed", name: "Get dressed", icon: "👕" },
   { id: "hands", name: "Wash hands", icon: "🧼" },
   { id: "bath", name: "Have a bath", icon: "🛁" },
@@ -18,6 +18,14 @@ export const MODES = {
   anytime: "Any-time",
 };
 export const STORAGE_KEY = "rescue-town-v1";
+const DEFAULT_ROUTINES = {
+  morning: ["pee", "teeth", "water", "food", "water", "potty"],
+  night: ["food", "water", "pee", "potty", "teeth"],
+};
+const PREVIOUS_DEFAULT_ROUTINES = {
+  morning: ["pee", "teeth", "water", "dressed"],
+  night: ["tidy", "bath", "teeth", "bed"],
+};
 export function localDay() {
   const date = new Date();
   return [
@@ -319,7 +327,9 @@ export function ensureDay() {
   const types = Object.fromEntries(
     ["morning", "night"].map((mode) => [
       mode,
-      state.routines[mode].map((task) => task.type),
+      usesPreviousDefaults(mode)
+        ? DEFAULT_ROUTINES[mode]
+        : state.routines[mode].map((task) => task.type),
     ]),
   );
   state.date = today;
@@ -342,10 +352,8 @@ export function ensureDay() {
 }
 function initialize() {
   if (needsDefaults) {
-    for (const type of ["pee", "teeth", "water", "dressed"])
-      appendTask("morning", type);
-    for (const type of ["tidy", "bath", "teeth", "bed"])
-      appendTask("night", type);
+    for (const mode of ["morning", "night"])
+      for (const type of DEFAULT_ROUTINES[mode]) appendTask(mode, type);
     state.routines.morning[0].mission = "kitten-tree";
     const duplicate = Object.values(state.routines)
       .flat()
@@ -355,9 +363,27 @@ function initialize() {
       );
     if (duplicate) duplicate.mission = chooseMission("night");
     needsDefaults = false;
+  } else {
+    for (const mode of ["morning", "night"]) {
+      if (
+        usesPreviousDefaults(mode) &&
+        state.routines[mode].every((task) => !task.done && !state.runs[task.id])
+      ) {
+        state.routines[mode] = [];
+        for (const type of DEFAULT_ROUTINES[mode]) appendTask(mode, type);
+      }
+    }
   }
   ensureDay();
   save();
+}
+function usesPreviousDefaults(mode) {
+  const tasks = state.routines[mode],
+    previous = PREVIOUS_DEFAULT_ROUTINES[mode];
+  return (
+    tasks.length === previous.length &&
+    tasks.every((task, i) => task.type === previous[i])
+  );
 }
 export function reloadState() {
   state = load();

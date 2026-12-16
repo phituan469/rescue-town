@@ -263,7 +263,7 @@ const tasks = {
   pee: ["Pee", "Kissa"],
   teeth: ["Brush teeth", "Borsta tänderna"],
   water: ["Drink water", "Dricka vatten"],
-  food: ["Eat breakfast", "Äta frukost"],
+  food: ["Eat", "Äta"],
   dressed: ["Get dressed", "Klä på sig"],
   hands: ["Wash hands", "Tvätta händerna"],
   bath: ["Have a bath", "Bada"],

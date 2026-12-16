@@ -241,6 +241,117 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
   });
   fs.mkdirSync(path.join(root, "test-results"), { recursive: true });
   await check(
+    "Requested routine defaults preserve repeated water, custom lists, and in-progress legacy rescues",
+    async () => {
+      const { page, context, errors } = await newPage();
+      const morning = ["pee", "teeth", "water", "food", "water", "potty"];
+      const night = ["food", "water", "pee", "potty", "teeth"];
+      let data = await saved(page);
+      assert.deepEqual(
+        data.routines.morning.map((task) => task.type),
+        morning,
+      );
+      assert.deepEqual(
+        data.routines.night.map((task) => task.type),
+        night,
+      );
+      const water = data.routines.morning.filter(
+        (task) => task.type === "water",
+      );
+      assert.notEqual(water[0].id, water[1].id);
+      assert.notEqual(water[0].mission, water[1].mission);
+      const existing = data.routines;
+      await page.reload();
+      assert.deepEqual((await saved(page)).routines, existing);
+      await page.locator('[data-mode="night"]').click();
+      assert.deepEqual(await page.locator(".task-top h3").allTextContents(), [
+        "Eat",
+        "Drink water",
+        "Pee",
+        "Potty",
+        "Brush teeth",
+      ]);
+      await page.locator('[data-language="sv"]').click();
+      assert.equal(
+        await page.locator(".task-top h3").first().textContent(),
+        "Äta",
+      );
+      const seedLegacy = async (started) =>
+        page.evaluate(
+          ({ started }) => {
+            const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+            for (const [mode, types] of Object.entries({
+              morning: ["pee", "teeth", "water", "dressed"],
+              night: started
+                ? ["hands", "food"]
+                : ["tidy", "bath", "teeth", "bed"],
+            })) {
+              const templates = data.routines[mode];
+              data.routines[mode] = types.map((type, i) => ({
+                ...templates[i],
+                type,
+                done: false,
+              }));
+            }
+            data.runs = {};
+            if (started) {
+              const task = data.routines.morning[0];
+              task.done = true;
+              data.runs[task.id] = {
+                taskId: task.id,
+                mission: task.mission,
+                done: false,
+                stage: 1,
+                phase: "activity",
+                solved: [0],
+                freeplay: false,
+              };
+            }
+            localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+            return data;
+          },
+          { started },
+        );
+      await seedLegacy(false);
+      await page.reload();
+      data = await saved(page);
+      assert.deepEqual(
+        data.routines.morning.map((task) => task.type),
+        morning,
+      );
+      assert.deepEqual(
+        data.routines.night.map((task) => task.type),
+        night,
+      );
+      const underway = await seedLegacy(true);
+      await page.reload();
+      data = await saved(page);
+      assert.deepEqual(data.routines, underway.routines);
+      const id = underway.routines.morning[0].id;
+      assert.deepEqual(data.runs[id].solved, [0]);
+      await page.clock.install({ time: new Date("2026-12-17T12:00:00+05:30") });
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.date = "2026-12-16";
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      data = await saved(page);
+      assert.deepEqual(
+        data.routines.morning.map((task) => task.type),
+        morning,
+      );
+      assert.deepEqual(
+        data.routines.night.map((task) => task.type),
+        ["hands", "food"],
+      );
+      assert.deepEqual(data.runs[id].solved, [0]);
+      assert.equal(data.preferences.language, "sv");
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
     "Responsive town, assets, hundred missions, and online-only setup",
     async () => {
       const { page, context, errors } = await newPage();
@@ -350,7 +461,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await finishActivity(page, waterActivity);
       await page.locator(".finish-game").click();
       await page.locator("#parent-button").press("Enter");
-      for (let index = 4; index < 10; index++) {
+      for (let index = start.routines.morning.length; index < 10; index++) {
         await page.locator("#task-type").selectOption("water");
         await page.locator("#add-task-form button").click();
       }
@@ -557,12 +668,16 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         "2",
         "3",
         "4",
+        "5",
+        "6",
       ]);
       assert.deepEqual(await page.locator(".slider-knob").allTextContents(), [
         "🚽",
         "🪥",
         "💧",
-        "👕",
+        "🥣",
+        "💧",
+        "💩",
       ]);
       assert.equal(await page.locator(".task-top p").count(), 0);
       assert.equal(
@@ -886,7 +1001,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page.locator("#add-task-form button").click();
       data = await saved(page);
       assert.equal(data.date, "2026-12-18");
-      assert.equal(data.routines.morning.length, 4);
+      assert.equal(data.routines.morning.length, 6);
       assert.deepEqual(errors, []);
       await context.close();
     },
