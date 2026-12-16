@@ -1,3 +1,6 @@
+import { ADDITIONAL_MISSIONS } from "./additional-missions.js";
+import { ORIGINAL_OUTCOMES } from "./outcome-config.js";
+
 // Each mission supplies its own scene, goal, objects, and touch activity.
 export const AREAS = [
   {
@@ -556,7 +559,7 @@ const definitions = {
   ],
 };
 
-export const MISSIONS = AREAS.flatMap((area) =>
+const originalMissions = AREAS.flatMap((area) =>
   definitions[area.id].map((row, index) => ({
     id: row[0],
     title: row[1],
@@ -570,6 +573,46 @@ export const MISSIONS = AREAS.flatMap((area) =>
     color: area.color,
     count: { wash: 7, uncover: 7, find: 3, feed: 3, guide: 5 }[row[2]] || 4,
   })),
+);
+const originalSceneDetails = {
+  "bear-bedtime": {
+    scene: "bed",
+    props: ["pillow", "blanket", "teddy", "pillow"],
+  },
+  "rain-shelter": { scene: "friends" },
+  "band-instruments": { scene: "friends" },
+  "playground-steps": { scene: "slide" },
+  "leafy-slide": { scene: "slide" },
+  "stream-channel": { scene: "water" },
+  "snow-path": { scene: "road" },
+  "puddle-drain": { scene: "drain" },
+  "farm-fence": { scene: "fence" },
+  "crane-blocks": { scene: "building" },
+};
+export const MISSIONS = [...originalMissions, ...ADDITIONAL_MISSIONS].map(
+  (mission) => {
+    const steps = mission.steps || [
+      {
+        activity: mission.activity,
+        prop: mission.prop,
+        instruction: mission.instruction,
+        count: mission.count,
+        ...originalSceneDetails[mission.id],
+      },
+    ];
+    const area = AREAS.find((item) => item.id === mission.area);
+    return {
+      ...mission,
+      steps,
+      activity: steps[0].activity,
+      prop: steps[0].prop,
+      instruction: steps[0].instruction,
+      count: steps.reduce((sum, step) => sum + step.count, 0),
+      color: area.color,
+      variant: mission.variant ?? 5,
+      outcome: mission.outcome || ORIGINAL_OUTCOMES[mission.id],
+    };
+  },
 );
 export const missionById = (id) =>
   MISSIONS.find((mission) => mission.id === id);

@@ -1,3 +1,4 @@
+import { MISSIONS } from "./missions.js";
 import { SWEDISH_MISSIONS } from "./mission-translations.js";
 
 let language = "en";
@@ -9,6 +10,22 @@ export function setLanguage(value) {
 
 // Each entry keeps the English and Swedish copy together for coverage checks.
 export const COPY = {
+  toyShop: ["TOY SHOP", "LEKSAKSAFFÄR"],
+  outcome: ["Look what you helped to do!", "Titta vad du hjälpte till med!"],
+  thankYou: ["Thank you!", "Tack!"],
+  thankYouVoice: ["Thank you for helping me!", "Tack för att du hjälpte mig!"],
+  thankYouGroup: ["Thank you, little helper!", "Tack, lilla hjälpreda!"],
+  skip: ["Continue", "Fortsätt"],
+  repeatThanks: ["Say thank you again", "Säg tack igen"],
+  part: ["Part {part} of {parts}", "Del {part} av {parts}"],
+  repeatPattern: ["Show the pattern again", "Visa mönstret igen"],
+  turnPiece: ["Turn piece {number}", "Vrid del {number}"],
+  fillContainer: ["Fill container {number}", "Fyll behållare {number}"],
+  turnWheel: ["Turn the wheel", "Snurra hjulet"],
+  tracePoint: ["Follow marker {number}", "Följ märke {number}"],
+  popBubble: ["Pop bubble {number}", "Spräck bubbla {number}"],
+  chooseShape: ["Choose shape {number}", "Välj form {number}"],
+  tapObject: ["Tap object {number}", "Tryck på sak {number}"],
   home: ["Rescue Town home", "Rescue Town – startsida"],
   navigation: ["Game navigation", "Spelnavigering"],
   myRoutine: ["My routine", "Min rutin"],
@@ -32,7 +49,10 @@ export const COPY = {
   anytimeGreeting: ["Ready to help,", "Redo att hjälpa,"],
   littleHelper: ["little helper.", "lilla hjälpreda."],
   happyRescues: ["happy rescues", "glada räddningar"],
-  discover: ["50 little adventures to discover", "50 små äventyr att upptäcka"],
+  discover: [
+    "{total} little adventures to discover",
+    "{total} små äventyr att upptäcka",
+  ],
   nextAdventure: ["Your next adventure", "Ditt nästa äventyr"],
   finishToHelp: [
     "Finish {task} to lend a hand.",
@@ -112,8 +132,8 @@ export const COPY = {
     "Håll inne lite längre för vuxeninställningar.",
   ],
   adventuresDone: [
-    "{done} of 50 adventures helped",
-    "{done} av 50 äventyr avklarade",
+    "{done} of {total} adventures helped",
+    "{done} av {total} äventyr avklarade",
   ],
   allPlaces: ["All places", "Alla platser"],
   freeplayHint: [
@@ -135,8 +155,8 @@ export const COPY = {
   grownups: ["Grown-ups", "Vuxna"],
   playTogether: ["Play together", "Spela tillsammans"],
   openFifty: [
-    "Open all 50 missions for free play.",
-    "Öppna alla 50 uppdrag för fri lek.",
+    "Open all {total} missions for free play.",
+    "Öppna alla {total} uppdrag för fri lek.",
   ],
   editRoutine: ["Edit {mode} routine", "Redigera rutinen för {mode}"],
   taskLimit: ["{count} / 10 tasks", "{count} / 10 uppgifter"],
@@ -219,8 +239,8 @@ export const COPY = {
     "Dra din vän längs vägen, eller tryck på nästa stjärna",
   ],
   areaProgress: [
-    "{area}. {done} of 5 missions completed{ready}",
-    "{area}. {done} av 5 uppdrag klara{ready}",
+    "{area}. {done} of {total} missions completed{ready}",
+    "{area}. {done} av {total} uppdrag klara{ready}",
   ],
   readySuffix: [". Rescue ready", ". Räddning redo"],
   pet: ["Say hello to {friend}", "Säg hej till {friend}"],
@@ -235,7 +255,7 @@ export function t(key, values = {}) {
   const pair = COPY[key];
   if (!pair) throw new Error("Missing translation: " + key);
   return pair[language === "sv" ? 1 : 0].replace(/\{(\w+)\}/g, (_, name) =>
-    String(values[name] ?? ""),
+    String(values[name] ?? (name === "total" ? MISSIONS.length : "")),
   );
 }
 
@@ -264,6 +284,20 @@ const areas = {
   party: ["Town square", "Torget"],
 };
 const characters = {
+  frog: ["Frog", "Grodan"],
+  squirrel: ["Squirrel", "Ekorren"],
+  robin: ["Robin", "Rödhaken"],
+  fox: ["Fox", "Räven"],
+  otter: ["Otter", "Uttern"],
+  crocodile: ["Crocodile", "Krokodilen"],
+  koala: ["Koala", "Koalan"],
+  sheep: ["Sheep", "Fåret"],
+  bee: ["Bee", "Biet"],
+  octopus: ["Octopus", "Bläckfisken"],
+  crab: ["Crab", "Krabban"],
+  helicopter: ["the helicopter", "helikoptern"],
+  bicycle: ["the bicycle", "cykeln"],
+  mixer: ["the mixer", "blandaren"],
   firetruck: ["the fire engine", "brandbilen"],
   crane: ["the crane", "lyftkranen"],
   truck: ["the truck", "lastbilen"],
@@ -284,6 +318,54 @@ const characters = {
   turtle: ["Turtle", "Sköldpaddan"],
 };
 const props = {
+  acorn: "Ekollon",
+  sand: "Sand",
+  slide: "Rutschkanedel",
+  house: "Hus",
+  tree: "Träd",
+  boot: "Stövel",
+  bell: "Klocka",
+  pipe: "Rör",
+  tile: "Takpanna",
+  triangle: "Triangel",
+  square: "Fyrkant",
+  bucket: "Hink",
+  cement: "Cement",
+  paint: "Roller",
+  sign: "Skylt",
+  tooth: "Tand",
+  sparkle: "Stjärna",
+  egg: "Ägg",
+  blanket: "Filt",
+  curtain: "Gardin",
+  burr: "Kardborre",
+  chain: "Kedja",
+  ticket: "Biljett",
+  passenger: "Vän",
+  flower: "Blomma",
+  plug: "Kontakt",
+  energy: "Energi",
+  paper: "Papper",
+  shell: "Snäcka",
+  wand: "Bubbelstav",
+  bubble: "Bubbla",
+  firefly: "Eldfluga",
+  ball: "Boll",
+  lever: "Spak",
+  rope: "Lina",
+  milk: "Mjölk",
+  gate: "Grind",
+  seed: "Frö",
+  rainbow: "Regnbåge",
+  bow: "Rosett",
+  kite: "Drake",
+  mitten: "Vante",
+  ray: "Solstråle",
+  scoop: "Glasskula",
+  ribbon: "Band",
+  plate: "Tallrik",
+  cup: "Mugg",
+  camera: "Kamera",
   ladder: "Stegdel",
   plank: "Planka",
   branch: "Gren",
@@ -333,5 +415,14 @@ export function localizeMission(mission) {
   if (language === "en") return mission;
   const text = SWEDISH_MISSIONS[mission.id];
   if (!text) throw new Error("Missing Swedish mission: " + mission.id);
-  return { ...mission, title: text[0], instruction: text[1], ending: text[2] };
+  return {
+    ...mission,
+    title: text[0],
+    instruction: text[1],
+    ending: text[2],
+    steps: mission.steps.map((step, index) => ({
+      ...step,
+      instruction: step.sv || (index === 0 ? text[1] : step.instruction),
+    })),
+  };
 }

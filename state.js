@@ -45,7 +45,10 @@ function freshState() {
     runs: {},
     completed: [],
     plays: {},
+    lastPlayed: {},
+    playCounter: 0,
     parades: [],
+    pendingParade: null,
     preferences: { sound: true, freeplay: false, language: "en" },
   };
 }
@@ -121,8 +124,24 @@ function load() {
           : [],
       ),
     ].sort((a, b) => a - b);
-    if (mission.activity === "guide")
-      solved = solved.filter((index, position) => index === position);
+    let offset = 0;
+    for (const step of mission.steps) {
+      if (["guide", "trace", "pattern", "turn"].includes(step.activity)) {
+        const local = solved.filter(
+          (index) => index >= offset && index < offset + step.count,
+        );
+        const prefix = local.filter(
+          (index, position) => index === offset + position,
+        );
+        solved = solved.filter(
+          (index) =>
+            index < offset ||
+            index >= offset + step.count ||
+            prefix.includes(index),
+        );
+      }
+      offset += step.count;
+    }
     const done =
       run.done === true || run.stage === 2 || solved.length === mission.count;
     result.runs[id] = {
@@ -134,6 +153,34 @@ function load() {
         : solved,
       done,
       freeplay: run.freeplay === true,
+      phase: done
+        ? ["outcome", "thanks", "complete"].includes(run.phase)
+          ? run.phase
+          : run.done === true || run.stage === 2
+            ? "complete"
+            : "outcome"
+        : "activity",
+      variant:
+        Number.isInteger(run.variant) && run.variant >= 0
+          ? run.variant >>> 0
+          : variantFor(id),
+      details: Object.fromEntries(
+        Object.entries(record(run.details))
+          .filter(
+            ([key, value]) =>
+              /^(rotate|fill|turn)-\d+$/.test(key) && Array.isArray(value),
+          )
+          .map(([key, value]) => [
+            key,
+            value
+              .slice(0, 8)
+              .map((number) =>
+                Number.isFinite(number)
+                  ? Math.max(0, Math.min(1440, number))
+                  : 0,
+              ),
+          ]),
+      ),
     };
   }
   for (const task of Object.values(result.routines).flat()) {
@@ -153,6 +200,9 @@ function load() {
         solved: [],
         done,
         freeplay: false,
+        phase: done ? "complete" : "activity",
+        variant: variantFor(task.id),
+        details: {},
       };
     }
     result.runs[task.id].freeplay = false;
@@ -165,11 +215,33 @@ function load() {
   }
   for (const id of result.completed)
     result.plays[id] = Math.max(result.plays[id] || 0, retainedCounts[id] || 1);
+  for (const mission of MISSIONS) {
+    const position = record(saved.lastPlayed)[mission.id];
+    if (Number.isSafeInteger(position) && position >= 0)
+      result.lastPlayed[mission.id] = position;
+  }
+  result.playCounter = Math.max(
+    Number.isSafeInteger(saved.playCounter) ? saved.playCounter : 0,
+    ...Object.values(result.lastPlayed),
+    Object.values(result.plays).reduce((sum, count) => sum + count, 0),
+  );
   result.parades = Array.isArray(saved.parades)
     ? [
         ...new Set(saved.parades.filter((key) => typeof key === "string")),
       ].slice(-20)
     : [];
+  const pending = record(saved.pendingParade);
+  if (
+    typeof pending.key === "string" &&
+    pending.key.length < 1500 &&
+    Array.isArray(pending.missions)
+  ) {
+    const missions = pending.missions
+      .filter((id) => missionById(id))
+      .slice(0, 10);
+    if (missions.length && !result.parades.includes(pending.key))
+      result.pendingParade = { key: pending.key, missions };
+  }
   const preferences = record(saved.preferences);
   result.preferences = {
     sound: preferences.sound !== false,
@@ -200,28 +272,33 @@ export function save() {
 export const cannotSave = () => storageFailed;
 export const taskByType = (type) =>
   TASKS.find((task) => task.id === type) || TASKS[0];
-function chooseMission() {
+function chooseMission(mode) {
   const reserved = new Set([
     ...Object.values(state.routines)
       .flat()
       .map((task) => task.mission),
     ...Object.values(state.runs)
-      .filter((run) => !run.done)
+      .filter((run) => !presentationComplete(run))
       .map((run) => run.mission),
   ]);
   const available = MISSIONS.filter((mission) => !reserved.has(mission.id));
   const candidates = available.length ? available : MISSIONS;
   const seed = Math.floor(Date.parse(state.date + "T12:00:00Z") / 86400000);
+  const last = missionById(state.routines[mode].at(-1)?.mission);
   return [...candidates].sort(
     (a, b) =>
       (state.plays[a.id] || 0) - (state.plays[b.id] || 0) ||
+      (state.lastPlayed[a.id] || 0) - (state.lastPlayed[b.id] || 0) ||
+      Number(a.area === last?.area) - Number(b.area === last?.area) ||
+      Number(a.activity === last?.activity) -
+        Number(b.activity === last?.activity) ||
       ((MISSIONS.indexOf(a) + seed + state.nextId * 7) % MISSIONS.length) -
         ((MISSIONS.indexOf(b) + seed + state.nextId * 7) % MISSIONS.length),
   )[0].id;
 }
 function appendTask(mode, type) {
   const id = "task-" + Date.now().toString(36) + "-" + state.nextId++;
-  const task = { id, type, mission: chooseMission(), done: false };
+  const task = { id, type, mission: chooseMission(mode), done: false };
   state.routines[mode].push(task);
   return task;
 }
@@ -256,7 +333,7 @@ export function ensureDay() {
       .map((task) => task.id),
   );
   Object.entries(state.runs)
-    .filter(([id, run]) => run.done && !retainedIds.has(id))
+    .filter(([id, run]) => presentationComplete(run) && !retainedIds.has(id))
     .slice(0, -60)
     .forEach(([id]) => delete state.runs[id]);
   state.parades = state.parades.slice(-20);
@@ -276,7 +353,7 @@ function initialize() {
         (task) =>
           task !== state.routines.morning[0] && task.mission === "kitten-tree",
       );
-    if (duplicate) duplicate.mission = chooseMission();
+    if (duplicate) duplicate.mission = chooseMission("night");
     needsDefaults = false;
   }
   ensureDay();
@@ -301,13 +378,17 @@ export function finishTask(taskId) {
     solved: [],
     done: false,
     freeplay: false,
+    phase: "activity",
+    variant: variantFor(task.id + "-" + Date.now()),
+    details: {},
   };
   return save() || storageFailed ? state.runs[task.id] : null;
 }
 export function openPractice(missionId) {
   if (!state.preferences.freeplay || !missionById(missionId)) return null;
   const unfinished = Object.values(state.runs).find(
-    (run) => run.freeplay && run.mission === missionId && !run.done,
+    (run) =>
+      run.freeplay && run.mission === missionId && !presentationComplete(run),
   );
   if (unfinished) return unfinished;
   const taskId = "play-" + state.nextId++;
@@ -318,6 +399,9 @@ export function openPractice(missionId) {
     solved: [],
     done: false,
     freeplay: true,
+    phase: "activity",
+    variant: variantFor(taskId + "-" + Date.now()),
+    details: {},
   };
   state.runs[taskId] = run;
   return save() || storageFailed ? run : null;
@@ -326,12 +410,16 @@ export function completeRescue(run) {
   if (run.done) return;
   run.done = true;
   run.stage = 2;
+  run.phase = "outcome";
   if (!state.completed.includes(run.mission)) state.completed.push(run.mission);
   state.plays[run.mission] = (state.plays[run.mission] || 0) + 1;
+  state.lastPlayed[run.mission] = ++state.playCounter;
   save();
 }
 export const readyRuns = () =>
-  Object.values(state.runs).filter((run) => !run.done && !run.freeplay);
+  Object.values(state.runs).filter(
+    (run) => !presentationComplete(run) && !run.freeplay,
+  );
 export function paradeKey() {
   return (
     state.date +
@@ -342,10 +430,28 @@ export function paradeKey() {
   );
 }
 export function canParade() {
+  if (state.pendingParade) return true;
   const tasks = state.routines[state.mode];
   return (
     tasks.length > 0 &&
-    tasks.every((task) => task.done && state.runs[task.id]?.done) &&
+    tasks.every(
+      (task) => task.done && presentationComplete(state.runs[task.id]),
+    ) &&
     !state.parades.includes(paradeKey())
   );
+}
+
+export function presentationComplete(run) {
+  return !!run?.done && (!run.phase || run.phase === "complete");
+}
+export function setPresentationPhase(run, phase) {
+  if (!run.done || !["outcome", "thanks", "complete"].includes(phase)) return;
+  run.phase = phase;
+  if (state.runs[run.taskId] === run) save();
+}
+function variantFor(value) {
+  let seed = 2166136261;
+  for (const character of value)
+    seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
+  return seed >>> 0;
 }

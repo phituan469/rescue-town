@@ -13,11 +13,13 @@ import {
   canParade,
   paradeKey,
   cannotSave,
+  presentationComplete,
   reloadState,
   STORAGE_KEY,
 } from "./state.js";
 import { art, animal, prop, picture, tree, house, COLORS } from "./game/art.js";
 import { createGame } from "./game/engine.js";
+import { createParade } from "./game/parade.js";
 import {
   t,
   setLanguage,
@@ -49,6 +51,7 @@ const icons = {
 };
 const icon = (name) =>
   `<svg viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name] || icons.play}</svg>`;
+let parade = null;
 let game = null,
   audio = null,
   toastTimer = null,
@@ -79,16 +82,20 @@ function sound(type = "pop") {
   try {
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     if (audio.state === "suspended") audio.resume().catch(() => {});
-    const notes =
-      type === "success"
-        ? [523, 659, 784, 1047]
-        : type === "happy"
-          ? [587, 784, 659]
-          : type === "hello"
-            ? [392, 523]
-            : type === "select"
-              ? [350]
-              : [660, 880];
+    const bell = /^bell-([0-2])$/.exec(type);
+    const notes = bell
+      ? [[392], [523], [659]][Number(bell[1])]
+      : type === "toot"
+        ? [330, 294]
+        : type === "success"
+          ? [523, 659, 784, 1047]
+          : type === "happy"
+            ? [587, 784, 659]
+            : type === "hello"
+              ? [392, 523]
+              : type === "select"
+                ? [350]
+                : [660, 880];
     notes.forEach((frequency, index) => {
       const oscillator = audio.createOscillator(),
         gain = audio.createGain(),
@@ -168,7 +175,7 @@ function townMap() {
         ready = readyRuns().some(
           (run) => missionById(run.mission).area === area.id,
         );
-      return `<g class="town-pin ${ready ? "pin-ready" : ""}" transform="translate(${area.x} ${area.y - 67})" role="button" tabindex="0" data-area="${area.id}" aria-label="${t("areaProgress", { area: areaName(area), done, ready: ready ? t("readySuffix") : "" })}"><ellipse cy="43" rx="21" ry="5" fill="#32554a" opacity=".13"/><path d="M0 39Q-37 3-30-15Q-18-45 12-30Q43-16 20 14Z" fill="${ready ? "#ed805a" : "#fff8e9"}" stroke="${ready ? "#ed805a" : "#d9deca"}" stroke-width="2"/><g transform="translate(0 -2) scale(.34)">${art(area.icon)}</g>${done ? `<circle cx="25" cy="-24" r="12" fill="#699e7f"/><path d="m19-24 4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` : ""}</g>`;
+      return `<g class="town-pin ${ready ? "pin-ready" : ""}" transform="translate(${area.x} ${area.y - 67})" role="button" tabindex="0" data-area="${area.id}" aria-label="${t("areaProgress", { area: areaName(area), done, total: MISSIONS.filter((mission) => mission.area === area.id).length, ready: ready ? t("readySuffix") : "" })}"><ellipse cy="43" rx="21" ry="5" fill="#32554a" opacity=".13"/><path d="M0 39Q-37 3-30-15Q-18-45 12-30Q43-16 20 14Z" fill="${ready ? "#ed805a" : "#fff8e9"}" stroke="${ready ? "#ed805a" : "#d9deca"}" stroke-width="2"/><g transform="translate(0 -2) scale(.34)">${art(area.icon)}</g>${done ? `<circle cx="25" cy="-24" r="12" fill="#699e7f"/><path d="m19-24 4 4 8-8" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>` : ""}</g>`;
     }).join("")}
     <g class="map-cloud" transform="translate(45 60)">${prop("cloud")}</g><g class="map-cloud cloud-two" transform="translate(827 70) scale(.8)">${prop("cloud")}</g>
   </svg>`;
@@ -196,6 +203,7 @@ function render() {
   <main class="dashboard">
     <section class="town-side" aria-label="${t("yourTown")}">
       <div class="welcome"><div><div class="eyebrow"><span class="tiny-sun">✳</span> ${t("newDay")}</div><h1>${state.mode === "night" ? t("nightGreeting") : state.mode === "anytime" ? t("anytimeGreeting") : t("morningGreeting")}<br><em>${t("littleHelper")}</em></h1></div><div class="town-score">${picture("star")}<div><strong>${total}</strong><span>${t("happyRescues")}</span></div></div></div>
+      ${state.pendingParade ? `<button class="secondary resume-parade" id="resume-parade">${t("thankYouGroup")}</button>` : ""}
       <div class="map-wrap">${townMap()}<button class="map-caption" id="all-missions">${icon("map")} ${t("discover")}</button></div>
       <div class="next-adventure">${nextMission ? `<div class="adventure-portrait" style="--portrait:${nextMission.color}">${picture(nextMission.character)}</div><div class="adventure-copy"><span class="eyebrow">${t("nextAdventure")}</span><h2>${escape(nextMission.title)}</h2><p>${escape(t("finishToHelp", { task: taskName(next.type).toLowerCase() }))}</p></div><span class="small-lock" aria-label="${t("unlockTask")}">${lockIcon}</span>` : ready.length ? `<div class="adventure-portrait">${picture("heart")}</div><div class="adventure-copy"><span class="eyebrow">${t("friendsWaiting")}</span><h2>${ready.length === 1 ? t("readyOne") : t("readyMany", { count: ready.length })}</h2><p>${t("pickUp")}</p></div><button class="primary compact" id="continue-ready">${t("letsHelp")}</button>` : `<div class="adventure-portrait">${picture("star")}</div><div class="adventure-copy"><h2>${tasks.length ? t("madeDifference") : t("whatToday")}</h2><p>${tasks.length ? t("happierTown") : t("addWithGear")}</p></div>`}</div>
       ${
@@ -236,10 +244,11 @@ function taskCard(task, index) {
   return `<article class="task-card ${task.done ? "task-done" : ""}" data-task="${task.id}">
     <div class="task-top"><span class="task-number" aria-label="${t("taskNumber", { number: index + 1 })}">${index + 1}</span><h3>${escape(taskName(task))}</h3>${task.done ? `<span class="task-check" aria-label="${t("taskCompleted")}">${icon("check")}</span>` : ""}</div>
     <div class="task-mission"><span class="mission-mini" style="background:${mission.color}44">${picture(mission.character)}</span><span>${escape(mission.title)}</span>${task.done ? icon("play") : lockIcon}</div>
-    ${task.done ? `<button class="rescue-button ${run?.done ? "rescue-complete" : ""}" data-open-run="${task.id}">${run?.done ? t("seeEnding") : run?.stage ? t("continueRescue") : t("letsHelp")} ${icon(run?.done ? "check" : "play")}</button>` : `<div class="task-slider"><span>${t("slideDone")}</span><input type="range" min="0" max="100" value="0" aria-label="${escape(t("completeUnlock", { task: taskName(task), mission: mission.title }))}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${info.icon}</span></div>`}
+    ${task.done ? `<button class="rescue-button ${presentationComplete(run) ? "rescue-complete" : ""}" data-open-run="${task.id}">${presentationComplete(run) ? t("seeEnding") : run?.stage ? t("continueRescue") : t("letsHelp")} ${icon(presentationComplete(run) ? "check" : "play")}</button>` : `<div class="task-slider"><span>${t("slideDone")}</span><input type="range" min="0" max="100" value="0" aria-label="${escape(t("completeUnlock", { task: taskName(task), mission: mission.title }))}" data-complete="${task.id}" aria-keyshortcuts="Enter"><span class="slider-knob" aria-hidden="true">${info.icon}</span></div>`}
   </article>`;
 }
 function bindHome() {
+  $("#resume-parade")?.addEventListener("click", showParade);
   document.querySelectorAll("[data-language]").forEach(
     (button) =>
       (button.onclick = () => {
@@ -420,14 +429,16 @@ function openTown(areaId = "all") {
         const run =
           Object.values(state.runs).find(
             (item) =>
-              item.mission === mission.id && !item.done && !item.freeplay,
+              item.mission === mission.id &&
+              !presentationComplete(item) &&
+              !item.freeplay,
           ) ||
           Object.values(state.runs).find(
             (item) => item.mission === mission.id && item.done,
           );
         const complete = state.completed.includes(mission.id),
           available = !!run || complete || state.preferences.freeplay;
-        return `<button class="mission-tile ${available ? "" : "locked"}" data-mission="${mission.id}" ${available ? "" : 'aria-disabled="true"'}><div class="mission-tile-art" style="--tile:${mission.color}">${picture(mission.character)}${complete ? `<span class="tile-check">${icon("check")}</span>` : available ? `<span class="tile-play">${icon("play")}</span>` : lockIcon}</div><strong>${escape(mission.title)}</strong><span>${run && !run.done ? t("readyRescue") : complete ? t("happyEnding") : state.preferences.freeplay ? t("letsPlay") : t("taskUnlock")}</span></button>`;
+        return `<button class="mission-tile ${available ? "" : "locked"}" data-mission="${mission.id}" ${available ? "" : 'aria-disabled="true"'}><div class="mission-tile-art" style="--tile:${mission.color}">${picture(mission.character)}${complete ? `<span class="tile-check">${icon("check")}</span>` : available ? `<span class="tile-play">${icon("play")}</span>` : lockIcon}</div><strong>${escape(mission.title)}</strong><span>${run && !presentationComplete(run) ? t("readyRescue") : complete ? t("happyEnding") : state.preferences.freeplay ? t("letsPlay") : t("taskUnlock")}</span></button>`;
       })
       .join("")}</div>`;
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
@@ -441,7 +452,8 @@ function openTown(areaId = "all") {
       (button.onclick = () => {
         const id = button.dataset.mission;
         const pending = Object.values(state.runs).find(
-          (run) => run.mission === id && !run.done && !run.freeplay,
+          (run) =>
+            run.mission === id && !presentationComplete(run) && !run.freeplay,
         );
         const completed = Object.values(state.runs).find(
           (run) => run.mission === id && run.done,
@@ -560,20 +572,41 @@ function openParents() {
   if (!dialog.open) dialog.showModal();
 }
 function showParade() {
-  const key = paradeKey();
-  state.parades.push(key);
-  save();
-  sound("success");
-  const dialog = $("#parade-dialog");
-  dialog.innerHTML = `<div class="parade-content"><span class="eyebrow">${t("paradeEyebrow")}</span><h2 id="parade-title">${t("hooray")}</h2><p>${t("paradeMessage")}</p><svg viewBox="0 0 850 350" aria-label="${t("paradeDescription")}"><path d="M0 290H850" stroke="#c6dbb9" stroke-width="60"/>${Array.from({ length: 10 }, (_, i) => `<g transform="translate(${50 + i * 84} ${45 + (i % 3) * 30}) scale(.32)">${prop(i % 2 ? "balloon" : "star", COLORS[i % 4])}</g>`).join("")}<g class="parade-friends">${["cat", "dog", "bunny", "bear", "duck", "pony", "turtle"].map((kind, i) => `<g transform="translate(${60 + i * 119} 240) scale(1.2)"><g class="parade-dancer" style="--delay:${i * 0.13}s">${animal(kind)}</g></g>`).join("")}</g></svg><button class="primary" id="parade-finish">${t("backTown")}</button></div>`;
-  $("#parade-finish").onclick = () => dialog.close();
-  dialog.showModal();
+  if ($("#parade-dialog").open) return;
+  if (!state.pendingParade) {
+    state.pendingParade = {
+      key: paradeKey(),
+      missions: state.routines[state.mode].map((task) => task.mission),
+    };
+    save();
+  }
+  const pending = state.pendingParade;
+  if (!pending) return;
+  parade?.destroy();
+  parade = createParade($("#parade-dialog"), {
+    missions: pending.missions.map(missionById),
+    narrate,
+    sound,
+    onFinish: () => {
+      if (!state.parades.includes(pending.key)) state.parades.push(pending.key);
+      if (state.pendingParade?.key === pending.key) state.pendingParade = null;
+      save();
+    },
+    onClose: () => {
+      parade?.destroy();
+      parade = null;
+      render();
+    },
+  });
 }
 const lockIcon =
   '<svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><path d="M12 14v2"/></svg>';
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) clearTimeout(parentHold);
+  if (document.hidden) {
+    clearTimeout(parentHold);
+    window.speechSynthesis?.cancel();
+  }
   if (!document.hidden && !game && ensureDay()) render();
 });
 window.addEventListener("blur", () => clearTimeout(parentHold));
@@ -585,6 +618,8 @@ function synchronize() {
   clearTimeout(parentHold);
   game?.destroy();
   game = null;
+  parade?.destroy();
+  parade = null;
   window.speechSynthesis?.cancel();
   reloadState();
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
@@ -600,3 +635,4 @@ setInterval(() => {
     render();
 }, 30000);
 render();
+if (state.pendingParade) showParade();

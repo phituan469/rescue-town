@@ -70,48 +70,149 @@ async function drag(page, from, to) {
   await page.mouse.move(to.x, to.y, { steps: 12 });
   await page.mouse.up();
 }
-async function finishActivity(page, activity) {
-  if (["wash", "uncover"].includes(activity)) {
-    const spots = await page.locator("[data-dirt]").count();
-    for (let index = 0; index < spots; index++) {
-      const p = await point(page, `[data-dirt="${index}"]`);
-      await page.mouse.move(p.x, p.y);
-      await page.mouse.down();
-      await page.mouse.move(p.x + 5, p.y + 5);
-      await page.mouse.up();
-    }
-  } else if (activity === "find") {
-    for (let index = 0; index < 3; index++)
-      await page.locator(`[data-find="${index}"]`).click();
-  } else if (activity === "guide") {
-    for (let index = 0; index < 5; index++)
-      await page.locator(`[data-checkpoint="${index}"]`).click();
-  } else {
-    const pieces = await page.locator("[data-piece]").count();
-    for (let index = 0; index < pieces; index++) {
-      const from = await point(page, `[data-piece="${index}"]`),
-        to = await point(
-          page,
-          `[data-target="${["feed", "collect"].includes(activity) ? 0 : index}"]`,
-        );
-      await drag(page, from, to);
-    }
-  }
-  try {
-    await page.locator(".finish-game").waitFor();
-  } catch (error) {
-    console.error(
-      "Activity stuck",
-      activity,
-      await page.locator("#mission-title").textContent(),
-      await page.locator(".action-count").textContent(),
-    );
-    await page.screenshot({
-      path: path.join(root, "test-results/stuck-" + activity + ".png"),
-      fullPage: true,
+async function finishActivity(page) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const phase = await page.locator(".game-shell").getAttribute("data-phase");
+    if (phase !== "activity") break;
+    const step = await page.locator("#game-svg").getAttribute("data-step");
+    const config = await page.locator("#game-svg").evaluate(async (element) => {
+      const mission = (await import("./missions.js")).missionById(
+          element.dataset.mission,
+        ),
+        step = mission.steps[+element.dataset.step];
+      const expected =
+        document.documentElement.lang === "sv"
+          ? step.sv ||
+            (await import("./mission-translations.js")).SWEDISH_MISSIONS[
+              mission.id
+            ][1]
+          : step.instruction;
+      return { ...step, expected };
     });
-    throw error;
+    assert.ok(
+      (await page.locator(".game-instruction").textContent()).includes(
+        config.expected,
+      ),
+    );
+    const activity = config.activity;
+    if (["wash", "uncover"].includes(activity)) {
+      const indexes = await page
+        .locator("[data-dirt]:not(.cleared)")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.dataset.dirt),
+        );
+      for (const index of indexes) {
+        const p = await point(page, `[data-dirt="${index}"]`);
+        await page.mouse.move(p.x, p.y);
+        await page.mouse.down();
+        await page.mouse.move(p.x + 5, p.y + 5);
+        await page.mouse.up();
+      }
+    } else if (activity === "find") {
+      const nodes = page.locator('[data-find]:not([tabindex="-1"])');
+      const count = await nodes.count();
+      for (let i = 0; i < count; i++) await nodes.first().press("Enter");
+    } else if (activity === "guide") {
+      for (let i = 0; i < config.count; i++) {
+        const next = page.locator(".guide-checkpoint.next");
+        if (!(await next.count())) break;
+        await next.press("Enter");
+      }
+    } else if (activity === "rotate") {
+      const count = await page.locator("[data-rotate]").count();
+      for (let i = 0; i < count; i++) {
+        const node = page.locator(`[data-rotate="${i}"]`);
+        for (
+          let turn = 0;
+          turn < 4 &&
+          !(await node.getAttribute("class")).includes("activity-done");
+          turn++
+        )
+          await node.press("Enter");
+      }
+    } else if (activity === "pattern") {
+      const done = Number(
+        (await page.locator(".action-count").textContent()).split("/")[0],
+      );
+      const pattern = await page
+        .locator("[data-pattern-hint]")
+        .evaluateAll((nodes) => nodes.map((node) => +node.dataset.patternHint));
+      for (const value of pattern.slice(done))
+        await page.locator(`[data-pattern="${value}"]`).press("Enter");
+    } else if (activity === "trace") {
+      for (let i = 0; i < config.count; i++) {
+        const node = page.locator(`[data-trace="${i}"]`);
+        if (!(await node.getAttribute("class")).includes("activity-done"))
+          await node.press("Enter");
+      }
+    } else if (activity === "fill") {
+      for (let i = 0; i < config.count; i++) {
+        const node = page.locator(`[data-fill="${i}"]`);
+        for (
+          let press = 0;
+          press < 5 &&
+          !(await node.getAttribute("class")).includes("activity-done");
+          press++
+        )
+          await node.press("Enter");
+      }
+    } else if (activity === "turn") {
+      const done = Number(
+        (await page.locator(".action-count").textContent()).split("/")[0],
+      );
+      for (let i = done; i < config.count; i++)
+        await page.locator("[data-turn]").press("Enter");
+    } else if (activity === "bubbles") {
+      for (let i = 0; i < config.count; i++)
+        await page.locator(`[data-bubble="${i}"]`).press("Enter");
+    } else if (activity === "choose") {
+      for (let i = 0; i < 3; i++)
+        await page.locator(`[data-choice="${i}"]`).press("Enter");
+    } else if (activity === "tap") {
+      const count = await page.locator("[data-tap]").count();
+      for (let i = 0; i < config.count; i++)
+        await page
+          .locator(`[data-tap="${count === 1 ? 0 : i}"]`)
+          .press("Enter");
+    } else {
+      const count = await page.locator("[data-piece]").count();
+      for (let i = 0; i < count; i++) {
+        const node = page.locator(`[data-piece="${i}"]`);
+        if ((await node.getAttribute("class")).includes("placed")) continue;
+        const from = await point(page, `[data-piece="${i}"]`),
+          to = await point(
+            page,
+            `[data-target="${["feed", "collect"].includes(activity) ? 0 : i}"]`,
+          );
+        await drag(page, from, to);
+      }
+    }
+    try {
+      await page.waitForFunction(
+        (step) =>
+          document.querySelector(".game-shell")?.dataset.phase !== "activity" ||
+          document.querySelector("#game-svg")?.dataset.step !== step,
+        step,
+      );
+    } catch (error) {
+      console.error(
+        "Activity stuck",
+        await page.locator("#mission-title").textContent(),
+        activity,
+        await page.locator(".action-count").textContent(),
+      );
+      await page.screenshot({
+        path: path.join(root, "test-results/stuck-" + activity + ".png"),
+        fullPage: true,
+      });
+      throw error;
+    }
   }
+  for (let i = 0; i < 2; i++) {
+    if (await page.locator(".skip-presentation").isVisible())
+      await page.locator(".skip-presentation").click();
+  }
+  await page.locator(".finish-game").waitFor();
 }
 async function newPage(viewport = { width: 1440, height: 1100 }) {
   const context = await browser.newContext({
@@ -140,7 +241,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
   });
   fs.mkdirSync(path.join(root, "test-results"), { recursive: true });
   await check(
-    "Responsive town, assets, fifty missions, and online-only setup",
+    "Responsive town, assets, hundred missions, and online-only setup",
     async () => {
       const { page, context, errors } = await newPage();
       await page.screenshot({
@@ -148,7 +249,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         fullPage: true,
       });
       await page.locator("#all-missions").click();
-      assert.equal(await page.locator("[data-mission]").count(), 50);
+      assert.equal(await page.locator("[data-mission]").count(), 100);
       await page.locator("#town-dialog [data-close]").click();
       for (const width of [390, 320, 768]) {
         await page.setViewportSize({ width, height: 844 });
@@ -174,9 +275,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "All fifty missions are playable through their visible controls",
+    "All hundred missions are playable through their visible controls",
     async () => {
       const { page, context, errors } = await newPage();
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
       await page.locator("#parent-dialog [data-close]").last().click();
@@ -207,10 +309,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         await page.locator(".finish-game").click();
       }
       const state = await saved(page);
-      assert.equal(state.completed.length, 50);
+      assert.equal(state.completed.length, 100);
       assert.equal(
         Object.values(state.plays).reduce((a, b) => a + b, 0),
-        50,
+        100,
       );
       assert.ok(state.routines.morning.every((task) => !task.done));
       assert.deepEqual(errors, []);
@@ -273,6 +375,11 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         await page.locator(".finish-game").click();
       }
       await page.locator("#parade-dialog[open]").waitFor();
+      await page.waitForFunction(
+        () =>
+          JSON.parse(localStorage.getItem("rescue-town-v1")).parades.length ===
+          1,
+      );
       assert.equal((await saved(page)).parades.length, 1);
       await page.locator("#parade-finish").click();
       await page.reload();
@@ -535,7 +642,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(await page.locator("#parent-title").textContent(), "Vuxna");
       assert.equal(
         await page.locator("[data-assign]").first().locator("option").count(),
-        50,
+        100,
       );
       assert.equal(
         await page.locator("#task-type option").first().textContent(),
@@ -550,16 +657,14 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         await page.locator(`[data-target="${index}"]`).press("Enter");
       }
       await page.locator(".finish-game").waitFor();
-      await page
-        .locator("#mission-dialog")
-        .screenshot({
-          path: path.join(root, "test-results/swedish-ending.png"),
-        });
+      await page.locator("#mission-dialog").screenshot({
+        path: path.join(root, "test-results/swedish-ending.png"),
+      });
       await page.locator(".finish-game").click();
       await page.locator("#parade-dialog[open]").waitFor();
       assert.equal(
         await page.locator("#parade-title").textContent(),
-        "Hurra, lilla hjälpreda!",
+        "Tack, lilla hjälpreda!",
       );
       assert.deepEqual(errors, []);
       await context.close();
@@ -569,6 +674,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     "Every Swedish mission has playable localized instructions and endings",
     async () => {
       const { page, context, errors } = await newPage();
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.locator('[data-language="sv"]').click();
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();
@@ -602,7 +708,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         );
         await page.locator(".finish-game").click();
       }
-      assert.equal((await saved(page)).completed.length, 50);
+      assert.equal((await saved(page)).completed.length, 100);
       assert.deepEqual(errors, []);
       await context.close();
     },
@@ -901,6 +1007,449 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await context.close();
     },
   );
+  await check(
+    "Catalog has 100 unique bilingual missions, ten per area, and explicit valid outcomes",
+    async () => {
+      const { page, context, errors } = await newPage();
+      const catalog = await page.evaluate(async () => {
+        const { MISSIONS, AREAS } = await import("./missions.js");
+        const { OUTCOME_TYPES, outcomeScene } =
+          await import("./game/outcomes.js");
+        const { SWEDISH_MISSIONS } = await import("./mission-translations.js");
+        return {
+          count: MISSIONS.length,
+          unique: new Set(MISSIONS.map((m) => m.id)).size,
+          areas: AREAS.map(
+            (area) => MISSIONS.filter((m) => m.area === area.id).length,
+          ),
+          valid: MISSIONS.every(
+            (m) =>
+              OUTCOME_TYPES.has(m.outcome) &&
+              SWEDISH_MISSIONS[m.id]?.length === 3 &&
+              m.count === m.steps.reduce((sum, step) => sum + step.count, 0) &&
+              !/undefined|NaN/.test(outcomeScene(m).html),
+          ),
+        };
+      });
+      assert.equal(catalog.count, 100);
+      assert.equal(catalog.unique, 100);
+      assert.deepEqual(catalog.areas, Array(10).fill(10));
+      assert.ok(catalog.valid);
+      assert.ok(
+        (
+          await page.locator("[data-area]").first().getAttribute("aria-label")
+        ).includes("of 10"),
+      );
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Rescue outcomes and thank-you phases resume without duplicate credit or early routine celebration",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.locator("#parent-button").press("Enter");
+      while ((await page.locator("[data-remove]").count()) > 1)
+        await page.locator("[data-remove]").last().click();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("[data-complete]").first().press("Enter");
+      await page.locator("[data-hello]").press("Enter");
+      for (let i = 0; i < 4; i++) {
+        await page.locator(`[data-piece="${i}"]`).press("Enter");
+        await page.locator(`[data-target="${i}"]`).press("Enter");
+      }
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      let data = await saved(page);
+      const id = data.routines.morning[0].id;
+      assert.equal(data.plays["kitten-tree"], 1);
+      assert.equal(data.runs[id].phase, "outcome");
+      await page.locator(".game-close").click();
+      assert.ok(!(await page.locator("#parade-dialog").isVisible()));
+      await page.reload();
+      await page.locator(`.task-card [data-open-run="${id}"]`).click();
+      await page.locator('.game-shell[data-phase="outcome"]').waitFor();
+      await page.locator(".skip-presentation").click();
+      await page.locator('.game-shell[data-phase="thanks"]').waitFor();
+      await page.locator(".game-close").click();
+      await page.reload();
+      assert.equal((await saved(page)).runs[id].phase, "thanks");
+      assert.ok(!(await page.locator("#parade-dialog").isVisible()));
+      await page.locator(`.task-card [data-open-run="${id}"]`).click();
+      await page.locator(".finish-game").waitFor();
+      await page.locator(".repeat-thanks").click();
+      assert.equal((await saved(page)).plays["kitten-tree"], 1);
+      await page.locator(".finish-game").click();
+      await page.locator("#parade-dialog[open]").waitFor();
+      assert.deepEqual(
+        await page
+          .locator("[data-parade-friend]")
+          .evaluateAll((nodes) => nodes.map((node) => node.dataset.character)),
+        ["cat"],
+      );
+      await page.locator(".parade-close").click();
+      assert.ok((await saved(page)).pendingParade);
+      await page.reload();
+      await page.locator("#parade-dialog[open]").waitFor();
+      await page.locator(".parade-skip").click();
+      await page.locator("#parade-finish").click();
+      data = await saved(page);
+      assert.equal(data.plays["kitten-tree"], 1);
+      assert.equal(data.parades.length, 1);
+      assert.equal(data.pendingParade, null);
+      await page.reload();
+      assert.ok(!(await page.locator("#parade-dialog").isVisible()));
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Cat climbs, bandaged dinosaur jumps, hidden-tab time pauses, and reduced motion finishes",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.clock.install({ time: new Date() });
+      async function seed(missionId) {
+        if (await page.locator("#mission-dialog").isVisible())
+          await page.locator(".game-close").click();
+        const id = await page.evaluate(async (missionId) => {
+          const data = JSON.parse(localStorage.getItem("rescue-town-v1")),
+            mission = (await import("./missions.js")).missionById(missionId),
+            task = data.routines.morning[0];
+          task.mission = missionId;
+          task.done = true;
+          data.preferences.sound = false;
+          data.runs[task.id] = {
+            taskId: task.id,
+            mission: missionId,
+            done: true,
+            stage: 2,
+            solved: Array.from({ length: mission.count }, (_, i) => i),
+            freeplay: false,
+            phase: "outcome",
+            variant: 23,
+            details: {},
+          };
+          localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+          return task.id;
+        }, missionId);
+        await page.reload();
+        await page.locator(`.task-card [data-open-run="${id}"]`).click();
+        return id;
+      }
+      await seed("kitten-tree");
+      await page.clock.runFor(700);
+      const y = async () =>
+        page
+          .locator("[data-resolution-actor]")
+          .evaluate((node) => node.transform.baseVal.getItem(0).matrix.f);
+      const top = await y();
+      await page.clock.runFor(1100);
+      assert.ok((await y()) > top + 35);
+      const frozen = await page
+        .locator("[data-resolution-actor]")
+        .getAttribute("transform");
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.clock.runFor(3000);
+      assert.equal(
+        await page.locator("[data-resolution-actor]").getAttribute("transform"),
+        frozen,
+      );
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => false,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.clock.runFor(3800);
+      await page.locator(".finish-game").waitFor();
+      await seed("dino-bandage");
+      await page.clock.runFor(100);
+      const ground = await y();
+      await page.clock.runFor(900);
+      assert.ok((await y()) < ground - 15);
+      assert.ok(
+        await page.locator("[data-resolution-actor] .actor-grin").count(),
+      );
+      await page
+        .locator("#mission-dialog")
+        .screenshot({ path: path.join(root, "test-results/dino-jump.png") });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await seed("kitten-tree");
+      await page.clock.runFor(1000);
+      await page.locator(".finish-game").waitFor();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Rotation uses all available fresh missions and saved replay layouts and partial controls stay stable",
+    async () => {
+      const { page, context, errors } = await newPage();
+      const rotation = await page.evaluate(async () => {
+        const { state, addTask, completeRescue } = await import("./state.js"),
+          { MISSIONS } = await import("./missions.js");
+        state.routines = { morning: [], night: [], anytime: [] };
+        state.runs = {};
+        state.plays = {};
+        state.lastPlayed = {};
+        state.completed = [];
+        state.playCounter = 0;
+        const chosen = [];
+        for (let i = 0; i < 100; i++) {
+          state.routines.morning = [];
+          addTask("morning", "water");
+          const task = state.routines.morning[0];
+          chosen.push(task.mission);
+          completeRescue({ mission: task.mission, done: false });
+        }
+        return {
+          unique: new Set(chosen).size,
+          valid: chosen.every((id) => MISSIONS.some((m) => m.id === id)),
+        };
+      });
+      assert.deepEqual(rotation, { unique: 100, valid: true });
+      await page.reload();
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="leaky-hydrant"]').click();
+      await page.locator("[data-hello]").press("Enter");
+      const before = await page
+        .locator("[data-rotor]")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getAttribute("transform")),
+        );
+      await page.locator('[data-rotate="0"]').press("Enter");
+      const changed = await page
+        .locator("[data-rotor]")
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getAttribute("transform")),
+        );
+      assert.notDeepEqual(changed, before);
+      const run = Object.values((await saved(page)).runs).find(
+        (run) => run.mission === "leaky-hydrant" && !run.done,
+      );
+      await page.locator(".game-close").click();
+      await page.reload();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="leaky-hydrant"]').click();
+      assert.equal(
+        Object.values((await saved(page)).runs).find(
+          (item) => item.mission === "leaky-hydrant" && !item.done,
+        ).taskId,
+        run.taskId,
+      );
+      assert.deepEqual(
+        await page
+          .locator("[data-rotor]")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => node.getAttribute("transform")),
+          ),
+        changed,
+      );
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "Legacy completed saves migrate to finished presentations and six-friend routine finale uses Swedish",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      await page.clock.install({ time: new Date() });
+      await page.evaluate(() => {
+        const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+        data.preferences.language = "sv";
+        data.preferences.sound = false;
+        data.parades = [];
+        data.routines.morning = [
+          "kitten-tree",
+          "dino-bandage",
+          "muddy-engine",
+          "bunny-lunch",
+          "duckling-home",
+          "sunflower-seeds",
+        ].map((mission, index) => ({
+          id: "task-legacy-" + index,
+          type: "water",
+          mission,
+          done: true,
+        }));
+        data.runs = Object.fromEntries(
+          data.routines.morning.map((task) => [
+            task.id,
+            {
+              taskId: task.id,
+              mission: task.mission,
+              stage: 2,
+              done: true,
+              freeplay: false,
+              solved: [],
+            },
+          ]),
+        );
+        localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+      });
+      await page.reload();
+      assert.ok(
+        Object.values((await saved(page)).runs).every(
+          (run) => run.phase === "complete",
+        ),
+      );
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("#parade-dialog[open]").waitFor();
+      assert.equal(
+        await page.locator("#parade-title").textContent(),
+        "Tack, lilla hjälpreda!",
+      );
+      assert.equal(await page.locator("[data-parade-friend]").count(), 6);
+      await page.clock.runFor(2200);
+      await page.locator("#parade-dialog").screenshot({
+        path: path.join(root, "test-results/swedish-six-friends.png"),
+      });
+      await page.clock.runFor(4500);
+      assert.equal((await saved(page)).parades.length, 1);
+      await page.locator("#parade-finish").click();
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+  await check(
+    "A held filling activity stops in the background and resumes its saved partial level",
+    async () => {
+      const { page, context, errors } = await newPage();
+      await page.clock.install({ time: new Date() });
+      await page.locator("#parent-button").press("Enter");
+      await page.locator("#freeplay").check();
+      await page.locator("#parent-dialog [data-close]").last().click();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="milk-delivery"]').click();
+      await page.locator("[data-hello]").press("Enter");
+      const p = await point(page, '[data-fill="0"]');
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.down();
+      await page.clock.runFor(260);
+      const run = Object.values((await saved(page)).runs).find(
+          (run) => run.mission === "milk-delivery" && !run.done,
+        ),
+        level = run.details["fill-0"][0];
+      assert.ok(level > 0 && level < 1);
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => true,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.clock.runFor(2500);
+      assert.equal(
+        (await saved(page)).runs[run.taskId].details["fill-0"][0],
+        level,
+      );
+      assert.deepEqual((await saved(page)).runs[run.taskId].solved, []);
+      await page.mouse.up();
+      await page.evaluate(() => {
+        Object.defineProperty(document, "hidden", {
+          configurable: true,
+          get: () => false,
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await page.locator(".game-close").click();
+      await page.reload();
+      await page.locator("#all-missions").click();
+      await page.locator('[data-mission="milk-delivery"]').click();
+      assert.equal(
+        Number(await page.locator('[data-liquid="0"]').getAttribute("height")),
+        level * 150,
+      );
+      for (let i = 0; i < 4; i++)
+        await page.locator('[data-fill="0"]').press("Enter");
+      assert.ok((await saved(page)).runs[run.taskId].solved.includes(0));
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
+
+  await check(
+    "Bedtime and Any-time finales gather their own rescued friends",
+    async () => {
+      const { page, context, errors } = await newPage({
+        width: 390,
+        height: 844,
+      });
+      for (const mode of ["night", "anytime"]) {
+        await page.evaluate(
+          ({ mode }) => {
+            const data = JSON.parse(localStorage.getItem("rescue-town-v1"));
+            data.mode = mode;
+            data.preferences.sound = false;
+            data.parades = [];
+            data.pendingParade = null;
+            data.routines[mode] = ["boat-dock", "frog-crossing"].map(
+              (mission, index) => ({
+                id: "task-" + mode + "-" + index,
+                type: "water",
+                mission,
+                done: true,
+              }),
+            );
+            data.runs = Object.fromEntries(
+              data.routines[mode].map((task) => [
+                task.id,
+                {
+                  taskId: task.id,
+                  mission: task.mission,
+                  done: true,
+                  stage: 2,
+                  phase: "complete",
+                  solved: [],
+                  freeplay: false,
+                  variant: 7,
+                  details: {},
+                },
+              ]),
+            );
+            localStorage.setItem("rescue-town-v1", JSON.stringify(data));
+          },
+          { mode },
+        );
+        await page.reload();
+        await page.locator("#parent-button").press("Enter");
+        await page.locator("#parent-dialog [data-close]").last().click();
+        await page.locator("#parade-dialog[open]").waitFor();
+        assert.deepEqual(
+          await page
+            .locator("[data-parade-friend]")
+            .evaluateAll((nodes) =>
+              nodes.map((node) => node.dataset.character),
+            ),
+          ["boat", "frog"],
+        );
+        await page.locator(".parade-skip").click();
+        await page.locator("#parade-finish").click();
+        assert.equal((await saved(page)).parades.length, 1);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    },
+  );
 })()
   .catch((error) => {
     console.error(error);
@@ -916,7 +1465,8 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       results,
     };
     fs.writeFileSync(
-      path.join(root, "test-results/results.json"),
+      process.env.REGRESSION_REPORT ||
+        path.join(root, "test-results/results.json"),
       JSON.stringify(report, null, 2) + "\n",
     );
     console.log(

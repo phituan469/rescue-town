@@ -1,5 +1,12 @@
+import { ADDITIONAL_MISSIONS } from "./additional-missions.js";
 // Keep mission IDs stable so language changes preserve all saved assignments.
 export const SWEDISH_MISSIONS = {
+  ...Object.fromEntries(
+    ADDITIONAL_MISSIONS.map((mission) => [
+      mission.id,
+      [mission.svTitle, mission.steps[0].sv, mission.svEnding],
+    ]),
+  ),
   "kitten-tree": [
     "Kattungen i trädet",
     "Sätt ihop stegens delar.",

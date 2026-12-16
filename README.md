@@ -1,6 +1,6 @@
 # Rescue Town
 
-A browser game that connects everyday routines to 50 short rescue adventures.
+A browser game that connects everyday routines to 100 short rescue adventures.
 Hosted at https://phituan469.github.io/rescue-town/.
 
 Slide a completed routine task to unlock its assigned mission. Say hello to
@@ -14,20 +14,32 @@ Bedtime, and Any-time support up to ten tasks each, including repeated tasks.
 Each occurrence gets its own mission and saved progress. Missions can be
 chosen before completing a task. Undo is also available in the editor.
 
-Turn on **Play together** to open all 50 missions for free play. Free play
+Turn on **Play together** to open all 100 missions for free play. Free play
 preserves the routine checklist. Completed rescues can be revisited from the
 town map. A child's routine progress is kept separately from their missions.
-Closing a mission saves its current stage and completed actions.
+Closing a mission saves its current activity, completed actions, and presentation
+phase. Every rescue now shows a mission-specific outcome followed by a common
+thank-you. Reopening an interrupted outcome or thank-you resumes that phase;
+rescue credit is earned once. Continue can skip a presentation phase, and the
+friend can repeat its thank-you after completion.
 
-The EN/SV switch changes the interface, all 50 mission titles and instructions,
+The EN/SV switch changes the interface, all 100 mission titles and instructions,
 accessibility labels, and spoken prompts. The choice is saved on the device.
 Narration uses the browser's speech service and available English or Swedish
 voices. Switching languages preserves tasks, assigned missions, and progress.
 Task cards use numbered headings and task icons on their slider handles.
 
 Morning and bedtime tasks receive fresh assignments each local day, favoring
-missions played less often. Any-time tasks stay until edited or cleared.
+fresh available missions first, then the least recently played. Each neighborhood
+has ten missions. Replays vary object positions, colors, and patterns using a
+saved variation seed. The seed and partial activity progress stay stable when
+reopening a run. Any-time tasks stay until edited or cleared.
 Unlocked unfinished rescues remain available when the day changes.
+
+A completed Morning, Bedtime, or Any-time routine brings together the friends
+helped in that routine for a shared thank-you. An interrupted group ending can
+be continued from the town or on reopening. Muted sound, English/Swedish, and
+reduced-motion preferences apply to these endings.
 
 ## Hosting and storage
 
@@ -57,5 +69,5 @@ select an existing installation. The checks use their own local server and
 temporary browser contexts. Generated screenshots and results are ignored.
 
 The review findings and verification details are recorded in [CODE_REVIEW.md](CODE_REVIEW.md).
-The proposed mission outcomes and shared thank-you sequences are planned in
+The accepted and implemented expansion and presentation plans are recorded in
 [BACKLOG.md](BACKLOG.md).

@@ -1,8 +1,17 @@
+import {
+  EXTRA_ANIMALS,
+  EXTRA_VEHICLES,
+  extraAnimal,
+  extraVehicle,
+  extraProp,
+} from "./extra-art.js";
 import { t } from "../i18n.js";
 export const COLORS = ["#ed795a", "#e7b64f", "#69aa9b", "#8d9bc9"];
 
 const eyes = `<g fill="#243f3b"><ellipse cx="-12" cy="-7" rx="2.5" ry="3.4"/><ellipse cx="12" cy="-7" rx="2.5" ry="3.4"/></g><path d="M-5 6 Q0 11 5 6" fill="none" stroke="#684b40" stroke-width="2.5" stroke-linecap="round"/>`;
 export function animal(kind = "cat", color) {
+  const extra = extraAnimal(kind);
+  if (extra) return extra;
   const palette = {
     cat: "#e9b46a",
     dog: "#cb9870",
@@ -41,7 +50,13 @@ export function animal(kind = "cat", color) {
   return `<ellipse cx="0" cy="49" rx="33" ry="6" fill="#233f36" opacity=".1"/><path d="M-27 19Q-39 55 -15 50L-7 38 8 38 16 50Q37 55 28 18" fill="${c}"/><ellipse cy="28" rx="19" ry="18" fill="#ffefd8" opacity=".65"/>${ears}<rect x="-34" y="-33" width="68" height="63" rx="29" fill="${c}"/>${eyes}<ellipse cx="0" cy="1" rx="4" ry="3" fill="#835b4d"/><g fill="#e4a09b" opacity=".65"><ellipse cx="-23" cy="2" rx="6" ry="3"/><ellipse cx="23" cy="2" rx="6" ry="3"/></g>`;
 }
 
-export function vehicle(kind = "firetruck", color = "#ed795a") {
+export function vehicle(
+  kind = "firetruck",
+  color = "#ed795a",
+  showWheels = true,
+) {
+  const extra = extraVehicle(kind, color);
+  if (extra) return extra;
   const wheels = `<g fill="#314d51"><circle cx="-31" cy="27" r="12"/><circle cx="33" cy="27" r="12"/></g><g fill="#c6d4cd"><circle cx="-31" cy="27" r="5"/><circle cx="33" cy="27" r="5"/></g>`;
   if (kind === "boat")
     return `<path d="M-60 10H60L39 39H-37Z" fill="#669fbd"/><path d="M-48 18h94" stroke="#f6e8c4" stroke-width="6"/><path d="M-23 10V-20h46v30" fill="#f7e8c9"/><rect x="-12" y="-12" width="24" height="16" rx="3" fill="#8fb6c5"/><path d="M-8 -20V-37H8v17" fill="#eb9072"/>`;
@@ -55,10 +70,12 @@ export function vehicle(kind = "firetruck", color = "#ed795a") {
         : kind === "car"
           ? `<path d="M-55 0-28 -5-13 -27H15L37 -5 55 0V25H-55Z" fill="${color}"/><path d="M-8 -21H12L28 -4H-19Z" fill="#c5e0e2"/>`
           : `<rect x="-59" y="-19" width="63" height="45" rx="6" fill="${color}"/><path d="M4 -26H33L55 -4V26H4Z" fill="${color}"/><path d="M12 -19H30L44 -4H12Z" fill="#c5e0e2"/><path d="M-50 -8H-6M-50 1H-6" stroke="#f5d9b6" stroke-width="4"/><rect x="48" y="5" width="9" height="8" rx="2" fill="#ffe7a1"/>${kind === "firetruck" ? '<path d="M-50 -26H-2m-40-6v12m12-12v12m12-12v12" stroke="#e3d9bd" stroke-width="5"/><rect x="17" y="-33" width="13" height="7" rx="3" fill="#e6bc59"/>' : ""}`;
-  return `${body}${wheels}`;
+  return `${body}${showWheels ? wheels : ""}`;
 }
 
 export function prop(kind, color = "#e9b85f") {
+  const extra = extraProp(kind, color);
+  if (extra) return extra;
   switch (kind) {
     case "heart":
       return `<path d="M0 34-33 4Q-56 -24-24 -37Q-8 -43 0 -26Q11 -45 29 -35Q55 -20 33 6Z" fill="#e68d92"/>`;
@@ -122,26 +139,42 @@ export function prop(kind, color = "#e9b85f") {
   }
 }
 export const art = (kind, color) =>
-  [
-    "cat",
-    "dog",
-    "bunny",
-    "bear",
-    "teddy",
-    "hedgehog",
-    "pony",
-    "dino",
-    "duck",
-    "chick",
-    "turtle",
-    "seal",
-  ].includes(kind)
-    ? animal(kind, color)
-    : ["car", "truck", "firetruck", "bus", "boat", "crane", "train"].includes(
-          kind,
-        )
-      ? vehicle(kind, color)
-      : prop(kind, color);
+  kind === "tree"
+    ? tree(0, 40, 0.7)
+    : kind === "house"
+      ? house(-40, 35, 80)
+      : kind === "passenger"
+        ? animal("bunny")
+        : EXTRA_ANIMALS.includes(kind)
+          ? animal(kind, color)
+          : EXTRA_VEHICLES.includes(kind)
+            ? vehicle(kind, color)
+            : [
+                  "cat",
+                  "dog",
+                  "bunny",
+                  "bear",
+                  "teddy",
+                  "hedgehog",
+                  "pony",
+                  "dino",
+                  "duck",
+                  "chick",
+                  "turtle",
+                  "seal",
+                ].includes(kind)
+              ? animal(kind, color)
+              : [
+                    "car",
+                    "truck",
+                    "firetruck",
+                    "bus",
+                    "boat",
+                    "crane",
+                    "train",
+                  ].includes(kind)
+                ? vehicle(kind, color)
+                : prop(kind, color);
 export const picture = (kind, className = "", color) =>
   `<svg class="${className}" viewBox="-65 -80 130 145" aria-hidden="true">${art(kind, color)}</svg>`;
 

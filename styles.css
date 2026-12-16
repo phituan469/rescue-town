@@ -1893,3 +1893,62 @@ select {
     height: 32px;
   }
 }
+.pattern-bell,
+.rotate-piece,
+.trace-point,
+.fill-container,
+[data-turn],
+.pop-bubble,
+[data-choice],
+.tap-item {
+  cursor: pointer;
+  outline: none;
+}
+.pattern-flash {
+  filter: drop-shadow(0 0 16px #efd891);
+  translate: 0 -7px;
+}
+.activity-done {
+  filter: brightness(1.08);
+}
+.bubble-popped {
+  opacity: 0;
+  pointer-events: none;
+}
+.choice-hint {
+  filter: drop-shadow(0 0 9px #e7b97d);
+}
+[data-rotor] {
+  transition: transform 0.18s ease-out;
+}
+[data-actor-body] {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+.parade-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.parade-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.resume-parade {
+  margin-top: 16px;
+}
+@media (max-width: 780px) {
+  .repeat-thanks {
+    font-size: 11px;
+    padding: 11px;
+  }
+  .parade-top .eyebrow {
+    font-size: 9px;
+  }
+  .parade-content > svg {
+    min-height: 220px;
+  }
+}

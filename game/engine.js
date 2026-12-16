@@ -1,13 +1,27 @@
+import { isVehicle } from "./actors.js";
 import {
   art,
   animal,
   vehicle,
   prop,
   tree,
+  house,
   sceneBackground,
   COLORS,
 } from "./art.js";
-import { save, completeRescue, state } from "../state.js";
+import { save, completeRescue, state, setPresentationPhase } from "../state.js";
+import {
+  EXTRA_ACTIVITIES,
+  renderExtra,
+  bindExtra,
+  stageScenery,
+} from "./activities.js";
+import {
+  outcomeScene,
+  playOutcome,
+  thanksScene,
+  playThanks,
+} from "./outcomes.js";
 import { missionById } from "../missions.js";
 import { t, characterName, propName, localizeMission } from "../i18n.js";
 
@@ -22,7 +36,45 @@ const escape = (value) =>
       ],
   );
 export function createGame({ dialog, run, onExit, sound, narrate }) {
-  const mission = localizeMission(missionById(run.mission));
+  const story = localizeMission(missionById(run.mission));
+  run.details ||= {};
+  let mission,
+    count,
+    transitioning = false,
+    presentation = null;
+  const configureStep = () => {
+    let offset = 0,
+      index = story.steps.length - 1;
+    for (let i = 0; i < story.steps.length; i++) {
+      const step = story.steps[i];
+      if (
+        !Array.from({ length: step.count }, (_, local) => offset + local).every(
+          (value) => run.solved.includes(value),
+        )
+      ) {
+        index = i;
+        break;
+      }
+      if (i < story.steps.length - 1) offset += step.count;
+    }
+    const step = story.steps[index];
+    mission = {
+      ...story,
+      ...step,
+      stepIndex: index,
+      offset,
+      variantSeed: ((run.variant || 0) + offset) >>> 0,
+    };
+    if (step.pattern)
+      mission.pattern = step.pattern.map(
+        (value) => (value + (mission.variantSeed % 3)) % 3,
+      );
+    count = step.count;
+    mission.localSolved = Array.from({ length: count }, (_, i) => i).filter(
+      (i) => run.solved.includes(offset + i),
+    ).length;
+  };
+  configureStep();
   let selected = null,
     drag = null,
     cleanup = () => {},
@@ -30,39 +82,86 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   const announce = (message) => {
     document.querySelector("#announcer").textContent = message;
   };
-  const solved = (index) => run.solved.includes(index);
+  const solved = (index) => run.solved.includes(mission.offset + index);
+  const localSolved = () =>
+    Array.from({ length: count }, (_, index) => index).filter(solved).length;
+  const pieceColor = (index) =>
+    COLORS[(index + mission.variantSeed) % COLORS.length];
   const group = (content, x, y, scale = 1, attributes = "") =>
     `<g transform="translate(${x} ${y}) scale(${scale})" ${attributes}>${content}</g>`;
-  const count = mission.count;
+  const phase = () => (run.done ? run.phase || "complete" : "activity");
+  const background = () =>
+    mission.scene === "night"
+      ? '<rect width="900" height="550" fill="#607386"/><path d="M0 310Q450 170 900 310V550H0Z" fill="#7f987e"/>'
+      : sceneBackground(
+          ["water", "pond", "underwater"].includes(mission.scene) ||
+            mission.prop === "boat"
+            ? "harbor"
+            : mission.area,
+          mission.variant,
+        );
   const paint = () => {
     cleanup();
     clearTimeout(timer);
+    presentation?.cancel();
+    presentation = null;
     drag = null;
     selected = null;
-    const instruction = run.done
-      ? mission.ending
-      : run.stage === 0
-        ? t("helloInstruction", { friend: characterName(mission.character) })
-        : mission.instruction;
-    dialog.innerHTML = `<div class="game-shell">
-      <header class="game-header"><button class="icon-button game-close" aria-label="${t("returnTown")}">${closeIcon}</button><div><span class="eyebrow">${run.done ? t("happyLittleEnding") : run.freeplay ? t("playTogether") : t("yourMission")}</span><h2 id="mission-title">${escape(mission.title)}</h2></div><button class="icon-button game-sound" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button></header>
+    transitioning = false;
+    configureStep();
+    const current = phase(),
+      presenting = current === "outcome" || current === "thanks";
+    const instruction =
+      current === "outcome"
+        ? t("outcome")
+        : current === "thanks"
+          ? t("thankYouVoice")
+          : current === "complete"
+            ? story.ending
+            : run.stage === 0
+              ? t("helloInstruction", {
+                  friend: characterName(story.character),
+                })
+              : mission.instruction;
+    const scene =
+      current === "outcome"
+        ? outcomeScene(story).html
+        : current === "thanks" || current === "complete"
+          ? thanksScene(story)
+          : background() +
+            (run.stage === 0
+              ? introScene()
+              : EXTRA_ACTIVITIES.includes(mission.activity)
+                ? renderExtra(
+                    { ...mission, localSolved: localSolved() },
+                    solved,
+                    run.details[mission.activity + "-" + mission.offset] || [],
+                  )
+                : activityScene());
+    dialog.innerHTML = `<div class="game-shell" data-phase="${current}">
+      <header class="game-header"><button class="icon-button game-close" aria-label="${t("returnTown")}">${closeIcon}</button><div><span class="eyebrow">${current === "thanks" || current === "complete" ? t("thankYou") : current === "outcome" ? t("yourMission") : run.freeplay ? t("playTogether") : t("yourMission")}</span><h2 id="mission-title">${escape(story.title)}</h2></div><button class="icon-button game-sound" aria-label="${state.preferences.sound ? t("mute") : t("unmute")}" aria-pressed="${state.preferences.sound}">${state.preferences.sound ? "♪" : "♩"}</button></header>
       <button class="game-instruction" aria-label="${t("repeatInstruction")}">${escape(instruction)}<span aria-hidden="true">♪</span></button>
-      <div class="game-canvas"><svg id="game-svg" viewBox="${matchMedia("(max-width:780px)").matches ? "100 25 700 525" : `0 0 ${WIDTH} ${HEIGHT}`}" role="group" aria-label="${escape(mission.title)}">${sceneBackground(mission.area, mission.variant)}${run.done ? endingScene() : run.stage === 0 ? introScene() : activityScene()}</svg>${run.stage === 1 && ["wash", "uncover"].includes(mission.activity) ? `<div class="gesture-hint">${t("touchRub")}</div>` : ""}</div>
-      <footer class="game-footer">${run.done ? `<div class="rescue-stamp">${propStar} ${t("rescueComplete")}</div><button class="primary finish-game">${t("backRoutine")}</button>` : `<div class="mission-steps" aria-label="${run.stage === 0 ? t("meetFriend") : t("helpFriend")}"><span class="${run.stage === 0 ? "current" : "complete"}">${t("sayHello")}</span><i></i><span class="${run.stage === 1 ? "current" : ""}">${t("lendHand")}</span><i></i><span>${t("happyEnding")}</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${run.solved.length} / ${count}</div>` : ""}`}</footer>
+      <div class="game-canvas"><svg id="game-svg" viewBox="${matchMedia("(max-width:780px)").matches ? "100 25 700 525" : `0 0 ${WIDTH} ${HEIGHT}`}" role="group" aria-label="${escape(story.title)}" data-mission="${story.id}" data-activity="${mission.activity}" data-step="${mission.stepIndex}">${scene}</svg>${current === "activity" && run.stage === 1 && ["wash", "uncover"].includes(mission.activity) ? `<div class="gesture-hint">${t("touchRub")}</div>` : ""}</div>
+      <footer class="game-footer">${presenting ? `<div class="rescue-stamp">${propStar} ${t("rescueComplete")}</div><button class="secondary skip-presentation">${t("skip")}</button>` : current === "complete" ? `<button class="secondary repeat-thanks">${t("repeatThanks")}</button><button class="primary finish-game">${t("backRoutine")}</button>` : `<div class="mission-steps"><span class="${run.stage === 0 ? "current" : "complete"}">${t("sayHello")}</span><i></i><span class="${run.stage === 1 ? "current" : ""}">${story.steps.length > 1 && run.stage === 1 ? t("part", { part: mission.stepIndex + 1, parts: story.steps.length }) : t("lendHand")}</span><i></i><span>${t("happyEnding")}</span></div>${run.stage === 1 ? `<div class="action-count" aria-live="polite">${localSolved()} / ${count}</div>` : ""}`}</footer>
     </div>`;
     queueMicrotask(() => {
       if (!dialog.open) return;
-      const target = run.done
-        ? ".finish-game"
-        : run.stage === 0
-          ? "[data-hello]"
-          : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide]';
-      dialog.querySelector(target)?.focus({ preventScroll: true });
+      dialog
+        .querySelector(
+          presenting
+            ? ".skip-presentation"
+            : current === "complete"
+              ? ".finish-game"
+              : run.stage === 0
+                ? "[data-hello]"
+                : '[data-piece]:not(.placed),[data-find]:not([tabindex="-1"]),[data-dirt]:not(.cleared),[data-guide],[data-rotate],[data-pattern],[data-trace],[data-fill],[data-turn],[data-bubble],[data-choice],[data-tap]',
+        )
+        ?.focus({ preventScroll: true });
     });
     dialog.querySelector(".game-close").onclick = exit;
     dialog.querySelector(".game-instruction").onclick = () =>
       narrate(instruction);
-    narrate(instruction);
+    if (current !== "complete") narrate(instruction);
     dialog.querySelector(".game-sound").onclick = () => {
       state.preferences.sound = !state.preferences.sound;
       if (!state.preferences.sound) window.speechSynthesis?.cancel();
@@ -70,23 +169,36 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       paint();
     };
     dialog.querySelector(".finish-game")?.addEventListener("click", exit);
-    if (run.done) {
-      const friend = dialog.querySelector("[data-friend]");
-      friend.onclick = () => {
-        sound("happy");
-        friend.classList.remove("friend-hop");
-        void friend.getBoundingClientRect();
-        friend.classList.add("friend-hop");
+    const svg = dialog.querySelector("#game-svg");
+    if (current === "outcome") {
+      presentation = playOutcome(svg, story, () => {
+        setPresentationPhase(run, "thanks");
+        paint();
+      });
+    } else if (current === "thanks") {
+      sound(isVehicle(story.character) ? "toot" : "happy");
+      presentation = playThanks(svg, () => {
+        setPresentationPhase(run, "complete");
+        paint();
+      });
+    } else if (current === "complete") {
+      const repeat = () => {
+        presentation?.cancel();
+        narrate(t("thankYouVoice"));
+        sound(isVehicle(story.character) ? "toot" : "happy");
+        presentation = playThanks(svg, () => {});
       };
+      dialog.querySelector(".repeat-thanks").onclick = repeat;
+      const friend = svg.querySelector("[data-thanks-actor]");
+      friend.onclick = repeat;
       friend.onkeydown = (event) => {
         if (["Enter", " "].includes(event.key)) {
           event.preventDefault();
-          friend.onclick();
+          repeat();
         }
       };
       return;
-    }
-    if (run.stage === 0) {
+    } else if (run.stage === 0) {
       const hello = () => {
         if (run.stage !== 0) return;
         sound("hello");
@@ -104,38 +216,60 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         }
       };
       return;
-    }
-    bindActivity();
+    } else bindActivity();
+    dialog
+      .querySelector(".skip-presentation")
+      ?.addEventListener("click", () => presentation?.finish());
   };
   function exit() {
     cleanup();
     clearTimeout(timer);
+    presentation?.cancel();
     save();
     onExit(run);
   }
   function mark(index) {
-    if (run.done || solved(index)) return;
-    run.solved.push(index);
-    const finished = run.solved.length === count;
+    if (run.done || transitioning || solved(index)) return;
+    run.solved.push(mission.offset + index);
+    const finished = run.solved.length === story.count;
     if (finished) completeRescue(run);
     else save();
     sound("pop");
     dialog.querySelector(".action-count").textContent =
-      `${run.solved.length} / ${count}`;
-    announce(t("actionProgress", { done: run.solved.length, total: count }));
-    if (finished) {
-      sound("success");
-      announce(mission.ending);
-      timer = setTimeout(paint, 700);
+      `${localSolved()} / ${count}`;
+    announce(t("actionProgress", { done: localSolved(), total: count }));
+    if (finished || localSolved() === count) {
+      transitioning = true;
+      if (finished) sound("success");
+      timer = setTimeout(
+        paint,
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? 50 : 500,
+      );
     }
   }
   function introScene() {
     return `${group('<ellipse cy="78" rx="115" ry="18" fill="#65896d" opacity=".14"/>', 450, 322)}${group('<rect x="-65" y="-80" width="130" height="145" fill="transparent"/>' + art(mission.character), 450, 295, 2.7, `class="hello-friend" role="button" tabindex="0" aria-label="${t("sayHello")}" data-hello`)}<g class="hello-bubble"><rect x="534" y="139" width="190" height="68" rx="28" fill="#fffaf0"/><path d="M546 197 527 222 579 204" fill="#fffaf0"/><text x="629" y="183" text-anchor="middle" fill="#3c6254" font-family="inherit" font-size="29" font-weight="750">${t("helloHelper")}</text></g><circle class="tap-ripple" cx="450" cy="316" r="121" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/>`;
   }
-  function endingScene() {
-    return `${[0, 1, 2, 3, 4, 5, 6, 7].map((i) => group(prop("star", COLORS[i % 4]), 170 + i * 80, 90 + (i % 2) * 48, 0.25, 'class="ending-star" style="--delay:' + i * 0.12 + 's"')).join("")}${group(art(mission.character), 450, 302, 2.7, `class="happy-friend" role="button" tabindex="0" aria-label="${t("playFriend")}" data-friend`)}${group(animal("bunny"), 235, 375, 1)}${group(animal("dog"), 668, 374, 1)}`;
-  }
   function targetPositions() {
+    if (mission.scene === "slide" && mission.prop === "block")
+      return [
+        [250, 210],
+        [250, 250],
+        [250, 290],
+        [250, 330],
+      ];
+    if (mission.scene === "icecream")
+      return Array.from({ length: count }, (_, i) => [450, 310 - i * 60]);
+    if (mission.scene === "roof")
+      return Array.from({ length: count }, (_, i) => [
+        count === 1 ? 450 : 300 + (i * 300) / (count - 1),
+        170,
+      ]);
+    if (count !== 4 && !["feed", "collect"].includes(mission.activity))
+      return Array.from({ length: count }, (_, i) => [
+        count === 1 ? 450 : 280 + (i * 340) / (count - 1),
+        280,
+      ]);
     if (mission.activity === "build") {
       if (mission.prop === "ladder")
         return [
@@ -146,10 +280,10 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         ];
       if (mission.prop === "wheel")
         return [
-          [310, 310],
-          [410, 310],
-          [510, 310],
-          [610, 310],
+          [310, 334],
+          [410, 334],
+          [510, 334],
+          [610, 334],
         ];
       if (mission.prop === "blade")
         return [
@@ -160,10 +294,10 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         ];
       if (mission.prop === "bandage")
         return [
-          [345, 280],
-          [415, 320],
-          [485, 280],
-          [555, 320],
+          [380, 286],
+          [419, 338],
+          [481, 286],
+          [520, 338],
         ];
       return [
         [315, 300],
@@ -199,36 +333,56 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       [655, 250],
     ];
   }
-  const sources = () =>
-    Array.from({ length: count }, (_, i) => [
-      195 + i * (510 / Math.max(1, count - 1)),
+  const sources = () => {
+    const order = Array.from({ length: count }, (_, i) => i);
+    let seed = mission.variantSeed;
+    for (let i = count - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const j = seed % (i + 1);
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    return order.map((slot, i) => [
+      count === 1 ? 450 : 195 + (slot * 510) / (count - 1),
       457 + (i % 2) * 8,
     ]);
+  };
   function pieceArt(index) {
+    if (mission.scene === "slide" && mission.prop === "block")
+      return `<rect x="-39" y="-9" width="78" height="18" rx="6" fill="${pieceColor(index)}"/>`;
     if (mission.prop === "ladder")
-      return `<path d="M-39 0H39" stroke="${COLORS[index]}" stroke-width="13" stroke-linecap="round"/>`;
-    return art(mission.prop, COLORS[index]);
+      return `<path d="M-39 0H39" stroke="${pieceColor(index)}" stroke-width="13" stroke-linecap="round"/>`;
+    const kind = mission.props?.[index] || mission.prop;
+    const image =
+      kind === "passenger"
+        ? animal(["cat", "dog", "bunny", "bear"][index % 4])
+        : art(kind, pieceColor(index));
+    return mission.sizes
+      ? `<g transform="scale(${mission.sizes[index]})">${image}</g>`
+      : image;
   }
   function goalArt() {
+    const scenery = stageScenery(mission);
+    if (scenery !== null) return scenery;
     if (mission.activity === "feed")
       return group(art(mission.character), 450, 260, 2.25);
     if (mission.activity === "collect")
       return `${group(prop("picnic", "#d5b579"), 450, 310, 1.9)}${group(art(mission.character), 690, 285, 1.15)}`;
-    if (mission.activity === "sort")
+    if (["sort", "match"].includes(mission.activity))
       return targetPositions()
-        .map(([x, y], i) => `${group(houseTarget(COLORS[i]), x, y, 0.9)}`)
+        .map(([x, y], i) => `${group(houseTarget(pieceColor(i)), x, y, 0.9)}`)
         .join("");
     if (mission.activity === "connect")
       return `<rect x="170" y="170" width="560" height="155" rx="30" fill="#e1ddc6" stroke="#b8bea7" stroke-width="4"/>${targetPositions()
         .map(([x, y], i) =>
           group(
-            `<circle r="29" fill="${COLORS[i]}"/><circle r="15" fill="#5c7768"/>`,
+            `<circle r="29" fill="${pieceColor(i)}"/><circle r="15" fill="#5c7768"/>`,
             x,
             y,
           ),
         )
         .join("")}`;
-    if (mission.prop === "wheel") return group(vehicle("bus"), 450, 246, 3.4);
+    if (mission.prop === "wheel")
+      return group(vehicle("bus", undefined, false), 450, 246, 3.4);
     if (mission.prop === "bandage") return group(animal("dino"), 450, 260, 2.6);
     if (mission.prop === "blade")
       return `<path d="M390 365 413 170H487L510 365Z" fill="#edddbd" stroke="#bfae8e" stroke-width="4"/><circle cx="450" cy="245" r="24" fill="#b5966d"/>`;
@@ -239,22 +393,48 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
           ? group(animal("bear"), 450, 310, 2.2)
           : `<path d="M225 331H675V357H225Z" fill="#b69370"/>${group(art(mission.character), 450, 300, 1.9)}`;
     if (mission.prop === "ladder")
-      return `${tree(555, 350, 1.8)}${group(art(mission.character), 545, 180, 1.3)}<path d="M419 148V398M481 148V398" stroke="#b19b76" stroke-width="12" stroke-linecap="round"/>`;
+      return `${mission.id === "rooftop-teddy" ? house(490, 338, 210, "#e7cba4", "#c19076") : tree(555, 350, 1.8)}${group(art(mission.character), 545, mission.id === "rooftop-teddy" ? 146 : 180, 1.3)}<path d="M419 148V398M481 148V398" stroke="#b19b76" stroke-width="12" stroke-linecap="round"/>`;
     return `<path d="M240 339Q450 382 660 339V373Q450 423 240 373Z" fill="#9ecdd0"/><path d="M265 314H635M265 265V350M635 265V350" fill="none" stroke="#bca57c" stroke-width="9" stroke-linecap="round"/>${group(art(mission.character), 710, 309, 1.1)}`;
   }
   function activityScene() {
     if (["wash", "uncover"].includes(mission.activity)) {
-      const spots = [
-        [362, 225],
-        [445, 202],
-        [530, 231],
-        [334, 307],
-        [427, 285],
-        [542, 305],
-        [460, 352],
-      ];
+      const spots =
+        mission.scene === "slide"
+          ? [
+              [285, 180],
+              [330, 180],
+              [370, 220],
+              [405, 275],
+              [480, 320],
+              [570, 345],
+              [650, 350],
+            ]
+          : ["road", "water"].includes(mission.scene)
+            ? [
+                [290, 320],
+                [340, 305],
+                [390, 315],
+                [440, 300],
+                [490, 315],
+                [540, 310],
+                [600, 325],
+              ]
+            : [
+                [362, 225],
+                [445, 202],
+                [530, 231],
+                [334, 307],
+                [427, 285],
+                [542, 305],
+                [460, 352],
+              ];
       const covering = mission.activity === "uncover";
-      return `${group(art(mission.character), 450, 275, 3)}${spots.map(([x, y], i) => group(covering ? prop(mission.prop, mission.prop === "snow" ? "#f5faff" : ["#abbd80", "#d7b16d", "#cda077"][i % 3]) : `<path d="M-30-12Q-38-35-12-29Q15-48 28-21Q50-6 24 13Q7 38-14 20Q-42 24-30-12Z" fill="${mission.id === "picnic-grill" ? "#9fa7a0" : "#a18565"}"/>`, x, y, 0.9, `class="dirt ${solved(i) ? "cleared" : ""}" data-dirt="${i}"`)).join("")}<g id="scrubber" opacity="0" pointer-events="none">${prop(mission.activity === "wash" ? "sponge" : "brush")}</g>`;
+      const subject = ["slide", "road", "water", "drain"].includes(
+        mission.scene,
+      )
+        ? stageScenery(mission) + group(art(mission.character), 730, 320, 1.1)
+        : group(art(mission.character), 450, 275, 3);
+      return `${subject}${spots.map(([x, y], i) => group(covering ? (mission.prop === "brush" ? '<path d="M-30-10q10-20 20 0t20 0t20 0M-25 12q10-20 20 0t20 0" fill="none" stroke="#987f68" stroke-width="7" stroke-linecap="round"/>' : prop(mission.prop, mission.prop === "snow" ? "#f5faff" : ["#abbd80", "#d7b16d", "#cda077"][i % 3])) : `<path d="M-30-12Q-38-35-12-29Q15-48 28-21Q50-6 24 13Q7 38-14 20Q-42 24-30-12Z" fill="${mission.id === "picnic-grill" ? "#9fa7a0" : "#a18565"}"/>`, x, y, 0.9, `class="dirt ${solved(i) ? "cleared" : ""}" data-dirt="${i}"`)).join("")}<g id="scrubber" opacity="0" pointer-events="none">${prop(mission.activity === "wash" ? "sponge" : "brush")}</g>`;
     }
     if (mission.activity === "find") {
       return [
@@ -262,9 +442,13 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         [450, 330],
         [675, 270],
       ]
+        .map(
+          (_, index, slots) =>
+            slots[(index + (mission.variantSeed % 3)) % slots.length],
+        )
         .map(([x, y], i) =>
           group(
-            `${group(art(mission.prop === "picnic" ? ["apple", "letter", "picnic"][i] : mission.character), 0, -18, 1.1)}<g class="hiding-bush ${solved(i) ? "found" : ""}"><path d="M-78 18Q-102-22-67-39Q-50-79-12-56Q25-87 49-47Q101-39 80 18Z" fill="${["#8db389", "#abc187", "#8aaf9c"][i]}"/><path d="M-50-20q17-15 29 0m28 3q17-16 31 0" stroke="#c7d9aa" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#f6eac6"><circle cx="-35" cy="-13" r="5"/><circle cx="32" cy="4" r="5"/></g></g>`,
+            `${group(art(mission.prop === "picnic" ? ["apple", "letter", "picnic"][i] : mission.prop), 0, -18, 1.1)}<g class="hiding-bush ${solved(i) ? "found" : ""}"><path d="M-78 18Q-102-22-67-39Q-50-79-12-56Q25-87 49-47Q101-39 80 18Z" fill="${["#8db389", "#abc187", "#8aaf9c"][i]}"/><path d="M-50-20q17-15 29 0m28 3q17-16 31 0" stroke="#c7d9aa" stroke-width="5" fill="none" stroke-linecap="round"/><g fill="#f6eac6"><circle cx="-35" cy="-13" r="5"/><circle cx="32" cy="4" r="5"/></g></g>`,
             x,
             y,
             1,
@@ -275,7 +459,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     }
     if (mission.activity === "guide") return guideScene();
     const targets = targetPositions();
-    return `${goalArt()}${targets.map(([x, y], i) => (mission.activity === "collect" || mission.activity === "feed" ? (i === 0 ? group('<circle r="76" fill="#fffaf0" fill-opacity=".15" stroke="#fffaf0" stroke-width="4" stroke-dasharray="8 9"/>', x, y, 1, `class="drop-target" data-target="${i}" role="button" tabindex="0" aria-label="${t("deliverHere")}"`) : "") : group(`<circle r="43" fill="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#fff9ed"}" fill-opacity=".45" stroke="${["sort", "connect"].includes(mission.activity) ? COLORS[i] : "#99b496"}" stroke-width="3" stroke-dasharray="7 7"/>${solved(i) ? pieceArt(i) : ""}`, x, y, 0.8, `class="drop-target ${solved(i) ? "filled" : ""}" data-target="${i}" role="button" tabindex="0" aria-label="${t("placePiece", { number: i + 1 })}"`))).join("")}<rect x="117" y="408" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
+    return `${goalArt()}${targets.map(([x, y], i) => (mission.activity === "collect" || mission.activity === "feed" ? (i === 0 ? group('<circle r="76" fill="#fffaf0" fill-opacity=".15" stroke="#fffaf0" stroke-width="4" stroke-dasharray="8 9"/>', x, y, 1, `class="drop-target" data-target="${i}" role="button" tabindex="0" aria-label="${t("deliverHere")}"`) : "") : group(`<circle r="43" fill="${["sort", "match", "connect"].includes(mission.activity) ? pieceColor(i) : "#fff9ed"}" fill-opacity=".45" stroke="${["sort", "match", "connect"].includes(mission.activity) ? pieceColor(i) : "#99b496"}" stroke-width="3" stroke-dasharray="7 7"/>${solved(i) ? pieceArt(i) : mission.activity === "match" ? `<g opacity=".2">${pieceArt(i)}</g>` : ""}`, x, y, 0.8, `class="drop-target ${solved(i) ? "filled" : ""}" data-target="${i}" role="button" tabindex="0" aria-label="${t("placePiece", { number: i + 1 })}"`))).join("")}<rect x="117" y="408" width="666" height="111" rx="32" fill="#fffaf0" fill-opacity=".8"/>${sources()
       .map(([x, y], i) =>
         group(
           `<rect x="-58" y="-66" width="116" height="120" rx="20" fill="transparent"/><ellipse cy="30" rx="44" ry="9" fill="#70896d" opacity=".12"/>${pieceArt(i)}`,
@@ -299,17 +483,17 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
   }
   function guideScene() {
     const points = guidePoints(),
-      current = Math.min(run.solved.length, guidePoints().length - 1),
+      current = Math.min(localSolved(), guidePoints().length - 1),
       start = points[current];
     return `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>${points
       .slice(1)
       .map(([x, y], i) =>
         group(
-          `<circle r="110" fill="transparent"/><circle r="29" fill="${i < run.solved.length ? "#71a58a" : "#f7e9b9"}" stroke="#fff8e6" stroke-width="4"/>${prop("star", i < run.solved.length ? "#e5ca76" : "#d4b778")}`,
+          `<circle r="110" fill="transparent"/><circle r="29" fill="${solved(i) ? "#71a58a" : "#f7e9b9"}" stroke="#fff8e6" stroke-width="4"/>${prop("star", solved(i) ? "#e5ca76" : "#d4b778")}`,
           x,
           y,
           0.45,
-          `class="guide-checkpoint ${i === run.solved.length ? "next" : ""}" data-checkpoint="${i}" role="button" tabindex="0" aria-label="${i === run.solved.length ? t("nextStop") : t("stop", { number: i + 1 })}"`,
+          `class="guide-checkpoint ${i === localSolved() ? "next" : ""}" data-checkpoint="${i}" role="button" tabindex="0" aria-label="${i === localSolved() ? t("nextStop") : t("stop", { number: i + 1 })}"`,
         ),
       )
       .join(
@@ -325,6 +509,19 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         matrix.inverse(),
       );
     };
+    if (EXTRA_ACTIVITIES.includes(mission.activity)) {
+      cleanup = bindExtra({
+        svg,
+        mission,
+        run,
+        solved,
+        mark,
+        position,
+        sound,
+        isActive: () => !transitioning && !run.done,
+      });
+      return;
+    }
     const useKey = (element, callback) =>
       element.addEventListener("keydown", (event) => {
         if (["Enter", " "].includes(event.key)) {
@@ -336,7 +533,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       svg.querySelectorAll("[data-find]").forEach((element) => {
         const reveal = () => {
           const index = +element.dataset.find;
-          if (solved(index)) return;
+          if (solved(index) || transitioning) return;
           element.querySelector(".hiding-bush").classList.add("found");
           element.setAttribute("tabindex", "-1");
           mark(index);
@@ -350,14 +547,14 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       let rubbing = null,
         previous = null;
       const erase = (event) => {
-        if (event.pointerId !== rubbing || run.done) return;
+        if (event.pointerId !== rubbing || run.done || transitioning) return;
         const p = position(event),
           tool = svg.querySelector("#scrubber");
         tool.setAttribute("opacity", "1");
         tool.setAttribute("transform", `translate(${p.x} ${p.y}) scale(.65)`);
         svg.querySelectorAll("[data-dirt]").forEach((element) => {
           const index = +element.dataset.dirt;
-          if (solved(index)) return;
+          if (solved(index) || transitioning) return;
           const spot = element.transform.baseVal.getItem(0).matrix;
           if (
             distanceToSegment({ x: spot.e, y: spot.f }, previous || p, p) < 57
@@ -408,7 +605,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         mover = svg.querySelector("[data-guide]"),
         points = guidePoints();
       const visit = (index) => {
-        if (index !== run.solved.length || run.done) return;
+        if (index !== localSolved() || run.done || transitioning) return;
         const destination = points[index + 1];
         mover.setAttribute(
           "transform",
@@ -429,11 +626,17 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         svg.setPointerCapture(event.pointerId);
       };
       svg.onpointermove = (event) => {
-        if (!drag || event.pointerId !== drag.pointer || run.done) return;
+        if (
+          !drag ||
+          event.pointerId !== drag.pointer ||
+          run.done ||
+          transitioning
+        )
+          return;
         const p = position(event),
-          next = points[run.solved.length + 1];
+          next = points[localSolved() + 1];
         if (!next) return;
-        const last = points[run.solved.length];
+        const last = points[localSolved()];
         if (
           distanceToSegment(
             p,
@@ -445,26 +648,25 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
             "transform",
             `translate(${p.x} ${p.y - 15}) scale(1.1)`,
           );
-        if (Math.hypot(p.x - next[0], p.y - next[1]) < 61)
-          visit(run.solved.length);
+        if (Math.hypot(p.x - next[0], p.y - next[1]) < 61) visit(localSolved());
       };
       svg.onpointerup = svg.onpointercancel = (event) => {
         if (!drag || event.pointerId !== drag.pointer) return;
         drag = null;
-        const p = points[Math.min(run.solved.length, 5)];
+        const p = points[Math.min(localSolved(), 5)];
         mover.setAttribute(
           "transform",
           `translate(${p[0]} ${p[1] - 15}) scale(1.1)`,
         );
       };
-      useKey(mover, () => visit(run.solved.length));
+      useKey(mover, () => visit(localSolved()));
       return;
     }
     const targets = targetPositions(),
       origin = sources(),
       pieces = [...svg.querySelectorAll("[data-piece]")];
     function select(index) {
-      if (solved(index)) return;
+      if (solved(index) || transitioning) return;
       selected = index;
       pieces.forEach((piece, i) =>
         piece.classList.toggle("selected", i === index),
@@ -503,7 +705,9 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         sparkle.innerHTML = prop("heart");
         sparkle.classList.add("delivery-heart");
         svg.appendChild(sparkle);
-        timer = setTimeout(() => sparkle.remove(), 500);
+        sparkle.addEventListener("animationend", () => sparkle.remove(), {
+          once: true,
+        });
       }
       selected = null;
       mark(index);
@@ -512,7 +716,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       piece.onclick = () => select(index);
       useKey(piece, () => select(index));
       piece.onpointerdown = (event) => {
-        if (solved(index) || drag || run.done) return;
+        if (solved(index) || drag || run.done || transitioning) return;
         select(index);
         drag = {
           index,
@@ -531,7 +735,13 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       useKey(element, drop);
     });
     svg.onpointermove = (event) => {
-      if (!drag || event.pointerId !== drag.pointer || run.done) return;
+      if (
+        !drag ||
+        event.pointerId !== drag.pointer ||
+        run.done ||
+        transitioning
+      )
+        return;
       const p = position(event);
       drag.moved ||= Math.hypot(p.x - drag.start.x, p.y - drag.start.y) > 8;
       if (drag.moved)
@@ -589,6 +799,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     destroy: () => {
       cleanup();
       clearTimeout(timer);
+      presentation?.cancel();
       dialog.oncancel = null;
     },
   };

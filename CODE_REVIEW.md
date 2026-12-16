@@ -1,7 +1,7 @@
 # Rescue Town code review — 16 December 2026
 
-The review covers the published first version at `d92756c` and the changes in
-this update. It includes all application modules, the 50 mission definitions,
+The initial review below covers the published first version at `d92756c` and
+its first update. It includes all application modules, the original 50 mission definitions,
 SVG interactions, saved-state handling, routine editing, language and speech,
 keyboard/touch input, responsive styles, and the GitHub Pages entry points.
 
@@ -57,14 +57,44 @@ of all 50 missions in each language. Final focused checks cover the Swedish
 whole-routine celebration, corrupt identifier recovery, and minimum phone
 checkpoint touch areas. The published app is checked after deployment.
 
-## Planned presentation work
+## Presentation follow-up
 
-Mission endings currently use the first version's shared happy-ending scene.
-The short character-specific outcomes and consistent thank-you sequence are
-documented as planned work in [BACKLOG.md](BACKLOG.md). Some mission stories
-currently share general-purpose props and scenery; staging those outcomes
-includes aligning those scenes with their stories.
+The original shared ending has been extended with mission outcomes, articulated
+characters, common thank-yous, and personalized routine finales. The accepted
+plans and their implemented status are recorded in [BACKLOG.md](BACKLOG.md).
+Shared motion and scene helpers support the mission-specific props and goals.
 
 Browser tests verify the selected speech language and prompt text. Audible
 voice quality and physical iPhone/Safari/VoiceOver behavior require checks on
 the user's device.
+
+## Implemented expansion and presentation follow-up
+
+B001 and B002 are implemented. The catalog has 100 stable mission IDs and ten
+missions per neighborhood. Additional controls support multi-step activities,
+turning, tracing, filling, matching, and musical patterns. All steps have English
+and Swedish prompts. Each mission has an explicit outcome configuration.
+
+Earned completion and presentation progress are separate. New saves retain
+activity, outcome, thank-you, or complete phases, partial control details, and
+an immutable replay-variation seed. Existing completed saves migrate to a
+finished presentation. Interrupted presentations resume without another rescue
+credit. The routine finale uses the friends rescued in that routine and can
+resume after closing or reopening the page. Timelines pause while hidden and
+use short final poses for reduced motion.
+
+Rotation favors available unplayed missions, then the least recently played,
+with activity/area variety among equally eligible choices. Existing task IDs,
+mission assignments, language choices, and completion history are retained.
+
+### Expansion verification
+
+All 21 regression groups passed: the full 19-group suite and two additional
+focused groups for background filling and Bedtime/Any-time finales. This includes
+200 complete mission playthroughs, one in each language for all 100 missions,
+plus legacy-save migration, all routine modes, out-of-order completion, repeated
+tasks, ten-item limits, once-only rescue credit, interrupted presentations,
+replay layouts, partial controls, visibility pauses, reduced motion, and rotation
+through all 100 fresh missions. Targeted visual checks cover the descending cat,
+jumping bandaged dinosaur, hatching chick, growing flowers, octopus thank-you,
+and personalized group finale at phone size.

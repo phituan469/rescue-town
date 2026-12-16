@@ -1,0 +1,708 @@
+import {
+  animal,
+  prop,
+  vehicle,
+  tree,
+  house,
+  sceneBackground,
+  COLORS,
+} from "./art.js";
+import { actor, poseActor } from "./actors.js";
+import { timeline } from "./timeline.js";
+import { t } from "../i18n.js";
+
+export const OUTCOME_TYPES = new Set([
+  "bell",
+  "climb",
+  "reunite",
+  "home",
+  "cross",
+  "discover",
+  "clear",
+  "shine",
+  "drive",
+  "fill",
+  "slide",
+  "build",
+  "flow",
+  "shake",
+  "swish",
+  "eat",
+  "sleep",
+  "hop",
+  "deliver",
+  "sail",
+  "swing",
+  "float",
+  "seesaw",
+  "swim",
+  "shelter",
+  "spin",
+  "music",
+  "wave",
+  "nest",
+  "pour",
+  "smile",
+  "hatch",
+  "board",
+  "land",
+  "glow",
+  "soar",
+  "bubbles",
+  "grow",
+  "rainbow",
+  "sunrise",
+  "gift",
+  "photo",
+  "bubble",
+  "walk",
+]);
+const g = (content, x, y, scale = 1, attrs = "") =>
+  `<g transform="translate(${x} ${y}) scale(${scale})" ${attrs}>${content}</g>`;
+const ease = (u) => u * u * (3 - 2 * u);
+const interpolate = (points, u) => {
+  const part = Math.min(points.length - 2, Math.floor(u * (points.length - 1))),
+    local = u === 1 ? 1 : u * (points.length - 1) - part;
+  return [
+    points[part][0] + (points[part + 1][0] - points[part][0]) * ease(local),
+    points[part][1] + (points[part + 1][1] - points[part][1]) * ease(local),
+  ];
+};
+export function outcomeScene(mission) {
+  const type = mission.outcome,
+    water = ["sail", "swim", "flow"].includes(type),
+    kind = mission.character;
+  let scenery = "",
+    path = [
+      [450, 290],
+      [450, 290],
+    ],
+    scale = 2.1;
+  if (type === "climb") {
+    scenery =
+      mission.id === "rooftop-teddy"
+        ? house(490, 338, 210, "#e7cba4", "#c19076")
+        : tree(555, 350, 1.8);
+    scenery +=
+      '<path d="M419 148V398M481 148V398" stroke="#b19b76" stroke-width="12" stroke-linecap="round"/>' +
+      [179, 241, 303, 365]
+        .map(
+          (y, i) =>
+            `<path d="M419 ${y}H481" stroke="${COLORS[i]}" stroke-width="10" stroke-linecap="round"/>`,
+        )
+        .join("");
+    path = [
+      [545, mission.id === "rooftop-teddy" ? 146 : 180],
+      [450, 180],
+      [450, 350],
+      [535, 385],
+    ];
+    scale = 1.3;
+  } else if (type === "cross" || type === "walk") {
+    scenery =
+      '<path d="M160 352Q450 400 740 352V395H160Z" fill="#a4ccd0"/><path d="M230 315H670M230 265V345M670 265V345" stroke="#ae946f" stroke-width="9" fill="none"/>' +
+      [280, 370, 460, 550]
+        .map((x) =>
+          g(
+            prop(mission.id === "frog-crossing" ? "stone" : "plank"),
+            x,
+            312,
+            0.9,
+          ),
+        )
+        .join("");
+    path = [
+      [710, 280],
+      [560, 280],
+      [400, 280],
+      [190, 280],
+    ];
+    scale = 1.05;
+  } else if (type === "slide") {
+    scenery =
+      '<path d="M255 180H370Q370 330 662 350" fill="none" stroke="#a3c9bd" stroke-width="40" stroke-linecap="round"/><path d="M250 180V366M250 210h77M250 250h77M250 290h77M327 180V366" stroke="#bda976" stroke-width="8"/>';
+    path = [
+      [300, 145],
+      [370, 155],
+      [430, 270],
+      [660, 320],
+    ];
+    scale = 1.05;
+  } else if (["drive", "sail", "swim", "deliver", "board"].includes(type)) {
+    scenery = water
+      ? '<path d="M100 320Q450 280 800 320V415H100Z" fill="#9ac9cf"/><path d="M110 365h160m120 25h180m120-25h90" stroke="#d4e9e5" stroke-width="5" stroke-linecap="round"/>'
+      : '<path d="M100 360H800" stroke="#aab9a4" stroke-width="81" stroke-linecap="round"/><path d="M100 360H800" stroke="#fbf3d9" stroke-width="4" stroke-dasharray="12 17"/>';
+    if (type === "board")
+      scenery += [180, 335, 490]
+        .map((x, i) =>
+          g(
+            animal(["bunny", "cat", "bear"][i]),
+            x,
+            290,
+            0.65,
+            `class="outcome-passenger" data-passenger="${i}"`,
+          ),
+        )
+        .join("");
+    if (type === "deliver")
+      scenery += [640, 710]
+        .map((x, i) => house(x, 365, 66, COLORS[i], "#b59273"))
+        .join("");
+    path = [
+      [180, 315],
+      [350, 315],
+      [550, 315],
+      [730, 315],
+    ];
+    scale = 1.55;
+  } else if (type === "reunite") {
+    scenery = [630, 710]
+      .map((x, i) => g(actor(kind), x, 315, i ? 0.8 : 1.6))
+      .join("");
+    path = [
+      [185, 333],
+      [320, 333],
+      [445, 330],
+      [535, 327],
+    ];
+    scale = 1;
+  } else if (type === "home") {
+    scenery =
+      mission.id === "crab-shell"
+        ? g(prop("shell"), 500, 315, 2.3)
+        : mission.id === "farm-fence"
+          ? '<path d="M260 360H690M260 290H690M290 270V390M420 270V390M550 270V390M680 270V390" stroke="#c4ac83" stroke-width="12" fill="none"/>'
+          : '<path d="M295 390Q300 178 450 178Q600 178 605 390Z" fill="#b5c69a"/><path d="M360 390V295Q450 210 540 295V390Z" fill="#879b76"/>';
+    path = [
+      [200, 340],
+      [310, 340],
+      [450, 315],
+      [450, 315],
+    ];
+    scale = 1.1;
+  } else if (type === "fill") {
+    scenery =
+      '<rect x="245" y="160" width="260" height="205" rx="30" fill="#f6f4e5" stroke="#99aea1" stroke-width="8"/><rect data-filled-tank x="255" y="345" width="240" height="10" rx="22" fill="#a1ccd4"/><path d="M245 190H505" stroke="#deb276" stroke-width="5" stroke-dasharray="12 10"/>';
+    path = [
+      [690, 310],
+      [690, 310],
+    ];
+    scale = 1.4;
+  } else if (type === "flow" || type === "pour") {
+    scenery =
+      '<path d="M170 330Q360 275 450 330T760 330" fill="none" stroke="#b8b49a" stroke-width="46"/><path class="outcome-flow" d="M170 330Q360 275 450 330T760 330" fill="none" stroke="#91c6d0" stroke-width="28" stroke-dasharray="28 10"/>';
+    path = [
+      [690, 260],
+      [690, 260],
+    ];
+    scale = 1.3;
+  } else if (type === "spin") {
+    scenery =
+      '<path d="M370 360 408 145H492L530 360Z" fill="#e6d4ae"/><g data-sails transform="translate(450 210)">' +
+      [0, 90, 180, 270]
+        .map(
+          (angle) =>
+            `<g transform="rotate(${angle})">${g(prop("blade"), 0, -70, 1.25)}</g>`,
+        )
+        .join("") +
+      '<circle r="16" fill="#ad916a"/></g>';
+    path = [
+      [690, 330],
+      [690, 330],
+    ];
+    scale = 1.1;
+  } else if (type === "grow") {
+    scenery =
+      '<path d="M230 360H670" stroke="#b19a73" stroke-width="32" stroke-linecap="round"/>' +
+      [280, 390, 500, 610]
+        .map((x, i) => g(prop("flower"), x, 315, 1.2, `data-sprout="${i}"`))
+        .join("");
+    path = [
+      [740, 330],
+      [740, 330],
+    ];
+    scale = 1.1;
+  } else if (type === "hatch") {
+    scenery =
+      g(prop("picnic"), 450, 345, 2.2) +
+      `<g data-shell-left transform="translate(450 270)"><path d="M0-82Q-70-30-55 25Q-45 75 0 76L-8 41 4 18-9-4Z" fill="#f6e6bf" stroke="#d4c29c" stroke-width="4"/></g><g data-shell-right transform="translate(450 270)"><path d="M0-82Q70-30 55 25Q45 75 0 76L8 41-4 18 9-4Z" fill="#f6e6bf" stroke="#d4c29c" stroke-width="4"/></g>`;
+    path = [
+      [450, 295],
+      [450, 275],
+    ];
+    scale = 2;
+  } else if (type === "nest") {
+    scenery =
+      g(prop("picnic"), 450, 342, 2.2) +
+      [380, 430, 480, 530].map((x) => g(prop("leaf"), x, 290, 0.5)).join("");
+    path = [
+      [180, 150],
+      [300, 180],
+      [430, 260],
+      [450, 275],
+    ];
+    scale = 1.5;
+  } else if (type === "land" || type === "soar") {
+    scenery =
+      type === "land"
+        ? '<ellipse cx="650" cy="355" rx="105" ry="31" fill="#c5d6ba"/><path d="M620 335v36m60-36v36m-60-18h60" stroke="#fff9e0" stroke-width="7"/>'
+        : g(
+            prop(mission.id === "tangled-kite" ? "kite" : "flower"),
+            650,
+            170,
+            2,
+          );
+    path =
+      type === "land"
+        ? [
+            [170, 150],
+            [350, 130],
+            [560, 220],
+            [650, 310],
+          ]
+        : [
+            [200, 340],
+            [330, 230],
+            [470, 170],
+            [640, 170],
+          ];
+    scale = 1.4;
+  } else if (type === "shelter") {
+    scenery = g(prop("umbrella", "#d0b0c8"), 450, 150, 2.7, "data-umbrella");
+    path = [
+      [450, 315],
+      [450, 315],
+    ];
+    scale = 1.9;
+  } else if (type === "rainbow" || type === "sunrise") {
+    scenery =
+      type === "rainbow"
+        ? g(prop("rainbow"), 450, 210, 5, "data-sky-reveal")
+        : '<g data-sky-reveal><circle cx="450" cy="170" r="87" fill="#f0d27e"/>' +
+          Array.from(
+            { length: 10 },
+            (_, i) =>
+              `<path d="M450 65V40" stroke="#e9c77e" stroke-width="12" transform="rotate(${i * 36} 450 170)" stroke-linecap="round"/>`,
+          ).join("") +
+          "</g>";
+    path = [
+      [450, 355],
+      [450, 355],
+    ];
+    scale = 1.5;
+  } else if (type === "float") {
+    scenery = [280, 390, 500, 610]
+      .map((x, i) =>
+        g(prop("balloon", COLORS[i]), x, 270, 1, `data-floating="${i}"`),
+      )
+      .join("");
+    path = [
+      [450, 355],
+      [450, 355],
+    ];
+    scale = 1.5;
+  } else if (type === "gift") {
+    scenery =
+      g(prop("parcel"), 450, 330, 2.3) +
+      g(prop("bow"), 450, 240, 1.2, "data-gift-bow");
+    path = [
+      [700, 330],
+      [600, 330],
+    ];
+    scale = 1.3;
+  } else if (type === "photo") {
+    scenery =
+      '<rect x="190" y="130" width="520" height="290" rx="20" fill="#fff8df" stroke="#c8b38a" stroke-width="14"/>' +
+      [270, 390, 510, 630]
+        .map((x, i) =>
+          g(actor(["cat", "dog", "bunny", "bear"][i]), x, 290, 1.2),
+        )
+        .join("") +
+      '<rect data-photo-flash x="195" y="135" width="510" height="280" rx="20" fill="#fffef5" opacity="0"/>';
+    path = [
+      [450, 350],
+      [450, 350],
+    ];
+    scale = 0;
+  } else if (type === "bubble" || type === "bubbles") {
+    scenery = g(
+      prop("bubble"),
+      450,
+      190,
+      type === "bubble" ? 2.8 : 1.6,
+      "data-big-bubble",
+    );
+    path =
+      type === "bubbles"
+        ? [
+            [200, 340],
+            [350, 340],
+            [520, 340],
+            [650, 340],
+          ]
+        : [
+            [450, 350],
+            [450, 350],
+          ];
+    scale = 1.5;
+  } else if (type === "build") {
+    scenery =
+      house(325, 370, 250, "#e5cc9f", "#bf9673") +
+      g(vehicle("crane"), 190, 315, 1.7);
+    path = [
+      [710, 335],
+      [710, 335],
+    ];
+    scale = 1.1;
+  } else if (type === "swing" || type === "seesaw") {
+    scenery =
+      type === "swing"
+        ? '<path d="M300 380V125H600V380M450 125V300" stroke="#b49a72" stroke-width="12" fill="none"/><rect x="385" y="310" width="130" height="20" rx="6" fill="#d0b488"/>'
+        : '<path d="M400 380 450 300 500 380Z" fill="#bba274"/><path d="M230 310H670" stroke="#d1b784" stroke-width="20" stroke-linecap="round"/>';
+    path = [
+      [450, 280],
+      [450, 280],
+    ];
+    scale = 1.5;
+  } else if (type === "sleep") {
+    scenery =
+      '<rect x="260" y="280" width="380" height="105" rx="31" fill="#b7c7b1"/>' +
+      g(prop("pillow"), 450, 225, 1.8) +
+      g(prop("blanket", "#c6b0cd"), 450, 330, 3);
+    path = [
+      [450, 245],
+      [450, 255],
+    ];
+    scale = 1.7;
+  } else if (type === "eat") {
+    scenery = g(
+      prop(
+        mission.id === "ice-cream"
+          ? "scoop"
+          : mission.id === "bunny-lunch"
+            ? "carrot"
+            : mission.id === "tractor-hay"
+              ? "hay"
+              : "apple",
+      ),
+      450,
+      343,
+      1,
+      "data-food",
+    );
+    path = [
+      [450, 265],
+      [450, 265],
+    ];
+    scale = 2.2;
+  } else if (type === "discover") {
+    scenery =
+      g(prop("leaf"), 360, 330, 1.2, "data-cover") +
+      g(prop("leaf"), 540, 330, 1.2, "data-cover");
+    path = [
+      [450, 330],
+      [450, 275],
+    ];
+    scale = 2;
+  } else if (type === "clear") {
+    scenery =
+      '<rect x="260" y="280" width="170" height="48" rx="20" fill="#83958a"/><path d="M285 325v55m125-55v55" stroke="#718477" stroke-width="8"/>' +
+      [290, 345, 400]
+        .map((x, i) => g(prop("cloud"), x, 220 - i * 18, 0.7, "data-smoke"))
+        .join("");
+    path = [
+      [620, 300],
+      [620, 300],
+    ];
+    scale = 1.8;
+  } else if (type === "glow") {
+    scenery =
+      mission.id === "electric-bus"
+        ? g(prop("energy"), 450, 220, 2.4, "data-glow")
+        : house(390, 365, 130, "#e9d8b3", "#bc9670") +
+          '<path data-glow d="M450 210 760 95V325Z" fill="#f3d78d" opacity=".5"/>';
+    path = [
+      [230, 325],
+      [230, 325],
+    ];
+    scale = 1.4;
+  } else if (type === "bell") {
+    scenery = [290, 450, 610]
+      .map((x, index) =>
+        g(
+          prop("bell", COLORS[index]),
+          x,
+          150,
+          0.9,
+          `data-outcome-bell="${index}"`,
+        ),
+      )
+      .join("");
+    path = [
+      [450, 325],
+      [450, 325],
+    ];
+    scale = 1.6;
+  } else if (type === "music") {
+    scenery =
+      [260, 640]
+        .map((x, i) => g(actor(i ? "bear" : "cat"), x, 300, 1.4))
+        .join("") +
+      [250, 450, 650]
+        .map((x, i) =>
+          g(prop("music", COLORS[i]), x, 245, 0.6, `data-note="${i}"`),
+        )
+        .join("");
+    path = [
+      [450, 300],
+      [450, 300],
+    ];
+    scale = 1.5;
+  }
+  const effects = ["shake", "shine", "smile", "hop"].includes(type)
+    ? [0, 1, 2, 3, 4, 5]
+        .map((i) =>
+          g(
+            prop(type === "shake" ? "water" : "star"),
+            330 + i * 48,
+            190 + (i % 2) * 38,
+            0.25,
+            `data-effect="${i}"`,
+          ),
+        )
+        .join("")
+    : "";
+  return {
+    html:
+      sceneBackground(water ? "harbor" : mission.area, mission.variant) +
+      scenery +
+      g(
+        actor(kind, {
+          bandages: mission.id === "dino-bandage",
+          toys: mission.id === "octopus-toys",
+          cargo:
+            type === "deliver"
+              ? mission.id === "milk-delivery"
+                ? "bottle"
+                : mission.id === "farm-eggs"
+                  ? "egg"
+                  : "parcel"
+              : null,
+        }),
+        path[0][0],
+        path[0][1],
+        scale,
+        "data-resolution-actor",
+      ) +
+      effects,
+    type,
+    path,
+    scale,
+    duration: type === "climb" ? 3400 : 2800,
+  };
+}
+export function playOutcome(svg, mission, onComplete) {
+  const configuration = outcomeScene(mission),
+    node = svg.querySelector("[data-resolution-actor]");
+  return timeline(
+    configuration.duration,
+    (u) => {
+      const { type, path, scale } = configuration,
+        p = interpolate(path, u);
+      if (type === "climb") {
+        const climb =
+          u < 0.18
+            ? interpolate([path[0], path[1]], u / 0.18)
+            : u < 0.82
+              ? interpolate([path[1], path[2]], (u - 0.18) / 0.64)
+              : interpolate([path[2], path[3]], (u - 0.82) / 0.18);
+        p[0] = climb[0];
+        p[1] = climb[1];
+      }
+      let jump = 0,
+        rotation = 0;
+      if (type === "hop")
+        jump =
+          -Math.abs(
+            Math.sin(Math.max(0, Math.min(1, (u - 0.18) / 0.67)) * Math.PI * 2),
+          ) * 46;
+      if (type === "shake") rotation = Math.sin(u * Math.PI * 14) * (1 - u) * 9;
+      if (type === "swish" || type === "wave" || type === "music")
+        rotation = Math.sin(u * Math.PI * 4) * 3;
+      if (type === "swing") p[0] += Math.sin(u * Math.PI * 3) * 75;
+      if (type === "seesaw") p[1] += Math.sin(u * Math.PI * 4) * 33;
+      if (
+        ["drive", "walk", "cross", "reunite", "deliver", "bubbles"].includes(
+          type,
+        )
+      )
+        jump = -Math.abs(Math.sin(u * Math.PI * 12)) * 5;
+      if (type === "eat") jump = Math.sin(u * Math.PI * 10) * 3;
+      node?.setAttribute(
+        "transform",
+        `translate(${p[0]} ${p[1] + jump}) scale(${scale}) rotate(${rotation})`,
+      );
+      poseActor(
+        node,
+        type === "climb"
+          ? "climb"
+          : type === "eat"
+            ? "eat"
+            : type === "swish"
+              ? "swish"
+              : type === "sleep"
+                ? "sleep"
+                : "walk",
+        u,
+      );
+      if (type === "hop")
+        node
+          ?.querySelector("[data-actor-art]")
+          ?.setAttribute(
+            "transform",
+            `rotate(${u < 0.18 ? -Math.sin((u / 0.18) * Math.PI) * 5 : 0})`,
+          );
+      svg
+        .querySelector("[data-sails]")
+        ?.setAttribute("transform", `translate(450 210) rotate(${u * 720})`);
+      svg
+        .querySelectorAll("[data-sprout]")
+        .forEach((plant, i) =>
+          plant.setAttribute(
+            "transform",
+            `translate(${280 + i * 110} 315) scale(${0.2 + ease(u) * 1.2})`,
+          ),
+        );
+      svg
+        .querySelectorAll("[data-cover],[data-smoke]")
+        .forEach((cover) => cover.setAttribute("opacity", String(1 - u)));
+      svg
+        .querySelector("[data-food]")
+        ?.setAttribute("opacity", String(1 - u * 0.9));
+      svg
+        .querySelector("[data-umbrella]")
+        ?.setAttribute(
+          "transform",
+          `translate(450 150) scale(${0.5 + ease(u) * 2.2})`,
+        );
+      svg
+        .querySelector("[data-sky-reveal]")
+        ?.setAttribute("opacity", String(u));
+      svg
+        .querySelector("[data-glow]")
+        ?.setAttribute("opacity", String(0.25 + u * 0.5));
+      svg
+        .querySelector("[data-photo-flash]")
+        ?.setAttribute("opacity", String(Math.max(0, 1 - u * 5) * 0.65));
+      svg
+        .querySelector("[data-big-bubble]")
+        ?.setAttribute(
+          "transform",
+          `translate(${450 + u * 80} ${235 - u * 100}) scale(${(mission.outcome === "bubble" ? 1.5 : 1) + u * 1.4})`,
+        );
+      svg
+        .querySelector("[data-shell-left]")
+        ?.setAttribute(
+          "transform",
+          `translate(${450 - u * 115} ${270 + u * 85}) rotate(${-u * 45})`,
+        );
+      svg
+        .querySelector("[data-shell-right]")
+        ?.setAttribute(
+          "transform",
+          `translate(${450 + u * 115} ${270 + u * 85}) rotate(${u * 45})`,
+        );
+      if (type === "hatch")
+        node?.setAttribute("opacity", String(Math.min(1, u * 2)));
+      svg
+        .querySelectorAll("[data-floating]")
+        .forEach((balloon, i) =>
+          balloon.setAttribute(
+            "transform",
+            `translate(${280 + i * 110 + Math.sin(u * 7 + i) * 10} ${360 - u * 210})`,
+          ),
+        );
+      svg
+        .querySelectorAll("[data-note]")
+        .forEach((note, i) =>
+          note.setAttribute(
+            "transform",
+            `translate(${250 + i * 200} ${245 - u * 75}) scale(.6)`,
+          ),
+        );
+      svg
+        .querySelector("[data-filled-tank]")
+        ?.setAttribute("y", String(345 - u * 160));
+      svg
+        .querySelector("[data-filled-tank]")
+        ?.setAttribute("height", String(10 + u * 160));
+      svg
+        .querySelectorAll("[data-outcome-bell]")
+        .forEach((bell, index) =>
+          bell.setAttribute(
+            "transform",
+            `translate(${290 + index * 160} 150) scale(.9) rotate(${Math.sin(u * Math.PI * 8 + index) * 12})`,
+          ),
+        );
+      svg
+        .querySelectorAll("[data-effect]")
+        .forEach((effect, i) =>
+          effect.setAttribute(
+            "transform",
+            `translate(${330 + i * 48 + (i - 2.5) * u * 15} ${190 + (i % 2) * 38 - u * 45}) scale(.25)`,
+          ),
+        );
+      svg
+        .querySelector(".outcome-flow")
+        ?.setAttribute("stroke-dashoffset", String(-u * 180));
+      svg
+        .querySelectorAll("[data-passenger]")
+        .forEach((passenger, i) =>
+          passenger.setAttribute(
+            "opacity",
+            String(Math.max(0, 1 - u * 3 + i * 0.3)),
+          ),
+        );
+    },
+    onComplete,
+  );
+}
+export function thanksScene(mission) {
+  return (
+    sceneBackground(mission.area, mission.variant) +
+    [0, 1, 2, 3, 4, 5]
+      .map((i) =>
+        g(prop("star", COLORS[i % 4]), 230 + i * 90, 100 + (i % 2) * 35, 0.25),
+      )
+      .join("") +
+    g(
+      actor(mission.character, {
+        bandages: mission.id === "dino-bandage",
+        toys: mission.id === "octopus-toys",
+      }),
+      450,
+      285,
+      2.7,
+      'data-thanks-actor role="button" tabindex="0" aria-label="' +
+        t("repeatThanks") +
+        '"',
+    ) +
+    g(prop("heart"), 535, 205, 0.55, 'data-thanks-heart pointer-events="none"')
+  );
+}
+export function playThanks(svg, onComplete) {
+  const friend = svg.querySelector("[data-thanks-actor]"),
+    heart = svg.querySelector("[data-thanks-heart]");
+  return timeline(
+    1900,
+    (u) => {
+      poseActor(friend, "thanks", u);
+      heart?.setAttribute(
+        "transform",
+        `translate(${535 + u * 14} ${235 - u * 100}) scale(${0.4 + u * 0.3})`,
+      );
+      heart?.setAttribute("opacity", String(Math.sin(Math.PI * u)));
+    },
+    onComplete,
+  );
+}
