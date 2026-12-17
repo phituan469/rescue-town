@@ -1637,6 +1637,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
               OUTCOME_TYPES.has(m.outcome) &&
               SWEDISH_MISSIONS[m.id]?.length === 3 &&
               m.count === m.steps.reduce((sum, step) => sum + step.count, 0) &&
+              outcomeScene(m).duration === 4000 &&
               !/undefined|NaN/.test(outcomeScene(m).html),
           ),
         };
@@ -1717,7 +1718,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "Six-second thank-yous give animals two jumps, vehicles a long wiggle, and both radial hearts",
+    "Four-second thank-yous give animals two jumps, vehicles a long wiggle, and both radial hearts",
     async () => {
       const { page, context, errors } = await newPage({ width: 390, height: 844 });
       await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -1750,42 +1751,42 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       );
 
       await openThanks("bunny-lunch");
-      await page.clock.runFor(1300);
+      await page.clock.runFor(880);
       assert.ok((await pose()).y < 245);
       assert.ok(await visibleHearts() > 8);
       await page.locator("#mission-dialog").screenshot({
         path: path.join(root, "test-results/thank-you-bunny.png"),
       });
-      await page.clock.runFor(1200);
+      await page.clock.runFor(790);
       assert.equal((await pose()).y, 300);
-      await page.clock.runFor(1300);
+      await page.clock.runFor(910);
       assert.ok((await pose()).y < 250);
       assert.ok(await visibleHearts() > 8);
-      await page.clock.runFor(1800);
+      await page.clock.runFor(850);
       assert.equal(await page.locator(".game-shell").getAttribute("data-phase"), "thanks");
-      await page.clock.runFor(700);
+      await page.clock.runFor(850);
       await page.locator(".finish-game").waitFor();
       assert.equal(await page.locator(".repeat-thanks").count(), 0);
       assert.equal(await actor.getAttribute("tabindex"), null);
       assert.equal((await saved(page)).plays["bunny-lunch"], 1);
 
       await openThanks("train-tickets");
-      await page.clock.runFor(900);
+      await page.clock.runFor(600);
       assert.ok(Math.abs((await pose()).angle) > 7);
       assert.ok(await visibleHearts() > 8);
-      await page.clock.runFor(3550);
+      await page.clock.runFor(2400);
       assert.ok(Math.abs((await pose()).angle) > 7);
       assert.equal((await pose()).y, 300);
-      await page.clock.runFor(1150);
+      await page.clock.runFor(520);
       assert.equal(await page.locator(".game-shell").getAttribute("data-phase"), "thanks");
-      await page.clock.runFor(700);
+      await page.clock.runFor(750);
       await page.locator(".finish-game").waitFor();
       assert.deepEqual(errors, []);
       await context.close();
     },
   );
   await check(
-    "Cat climbs, bandaged dinosaur jumps, hidden-tab time pauses, and reduced motion finishes",
+    "Four-second outcomes distinguish travel and in-place effects, pause in hidden tabs, and respect reduced motion",
     async () => {
       const { page, context, errors } = await newPage({
         width: 390,
@@ -1821,6 +1822,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         return id;
       }
       await seed("kitten-tree");
+      assert.equal(await page.locator("[data-result-accent]").count(), 0);
       await page.clock.runFor(700);
       const y = async () =>
         page
@@ -1862,6 +1864,26 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page
         .locator("#mission-dialog")
         .screenshot({ path: path.join(root, "test-results/dino-jump.png") });
+      await seed("lighthouse-lights");
+      const beam = page.locator("[data-lighthouse-beam]");
+      const initialBeam = await beam.getAttribute("transform");
+      await page.clock.runFor(1700);
+      assert.notEqual(await beam.getAttribute("transform"), initialBeam);
+      assert.ok(Number(await beam.getAttribute("opacity")) > 0.9);
+      assert.ok(Number(await page.locator("[data-result-ring]").getAttribute("r")) > 80);
+      assert.ok(Number(await page.locator("[data-result-accent]").getAttribute("opacity")) > 0.8);
+      await page.clock.runFor(1750);
+      assert.equal(await page.locator(".game-shell").getAttribute("data-phase"), "outcome");
+      await page.clock.runFor(800);
+      await page.locator('.game-shell[data-phase="thanks"]').waitFor();
+
+      await seed("town-photo");
+      const flash = page.locator("[data-photo-flash]");
+      await page.clock.runFor(880);
+      assert.ok(Number(await flash.getAttribute("opacity")) > 0.6);
+      await page.clock.runFor(1000);
+      assert.equal(await flash.getAttribute("opacity"), "0");
+
       await page.emulateMedia({ reducedMotion: "reduce" });
       await seed("kitten-tree");
       await page.clock.runFor(1000);

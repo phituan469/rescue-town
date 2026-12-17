@@ -30,7 +30,9 @@ a completed tile opens its ending.
 
 Closing a mission saves its current activity, completed actions, and
 presentation phase. Finishing the last activity earns the rescue credit and
-starts a mission-specific outcome followed by a six-second thank-you. Animals
+starts a four-second mission outcome followed by a four-second thank-you.
+Outcomes that stay in place highlight the result, such as a lighthouse beam
+sweeping into view or a camera flash. Animals
 jump twice and vehicles rock while hearts spread from the center. Reopening
 an interrupted outcome or thank-you resumes that phase. Continue can skip a
 presentation phase. Finished routine tasks show their checkmark.

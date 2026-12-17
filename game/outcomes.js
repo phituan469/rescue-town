@@ -70,6 +70,70 @@ const interpolate = (points, u) => {
     points[part][1] + (points[part + 1][1] - points[part][1]) * ease(local),
   ];
 };
+const RESULT_CENTERS = {
+  bell: [450, 150],
+  bubble: [450, 190],
+  build: [462, 300],
+  clear: [345, 260],
+  eat: [450, 310],
+  fill: [375, 245],
+  float: [450, 183],
+  flow: [450, 315],
+  glow: [450, 125],
+  grow: [450, 270],
+  music: [450, 240],
+  photo: [450, 275],
+  pour: [400, 340],
+  rainbow: [450, 215],
+  shelter: [450, 150],
+  spin: [450, 210],
+  sunrise: [450, 170],
+};
+const MISSION_RESULT_CENTERS = {
+  "electric-bus": [450, 220],
+  "firefly-meadow": [450, 220],
+  "leaky-hydrant": [450, 245],
+  "puddle-drain": [450, 335],
+  "roundabout-friends": [450, 290],
+  "toy-shop-roof": [450, 160],
+};
+const RESULT_RAYS = 8;
+
+function resultAccent(center) {
+  if (!center) return "";
+  return `<g data-result-accent transform="translate(${center.join(" ")})" opacity="0" aria-hidden="true" pointer-events="none">
+    <circle data-result-ring r="42" fill="none" stroke="#f4bf53" stroke-width="6"/>
+    ${Array.from({ length: RESULT_RAYS }, (_, index) =>
+      `<g data-result-star>${prop("star", index % 2 ? "#ffedab" : "#f5c75e")}</g>`,
+    ).join("")}
+  </g>`;
+}
+
+function bindResultAccent(svg) {
+  const accent = svg.querySelector("[data-result-accent]");
+  if (!accent) return () => {};
+  const ring = accent.querySelector("[data-result-ring]");
+  const rays = Array.from(accent.querySelectorAll("[data-result-star]"), (star, index) => {
+    const angle = 2 * Math.PI * index / RESULT_RAYS;
+    return { star, x: Math.cos(angle), y: Math.sin(angle) };
+  });
+
+  return (progress) => {
+    const pulse = Math.min(1, Math.max(0, (progress - 0.12) / 0.68));
+    const spread = ease(pulse);
+    const opacity = pulse > 0 && pulse < 1 ? Math.sin(pulse * Math.PI) : 0;
+    accent.setAttribute("opacity", String(opacity));
+    ring.setAttribute("r", String(45 + spread * 104));
+    ring.setAttribute("opacity", String(0.8 - pulse * 0.5));
+    for (const { star, x, y } of rays) {
+      star.setAttribute(
+        "transform",
+        `translate(${x * (58 + spread * 137)} ${y * (43 + spread * 99)}) scale(${0.28 + opacity * 0.16})`,
+      );
+    }
+  };
+}
+
 export function outcomeScene(mission) {
   const type = mission.outcome,
     water = ["sail", "swim", "flow"].includes(type),
@@ -210,7 +274,7 @@ export function outcomeScene(mission) {
     scale = 1.1;
   } else if (type === "fill") {
     scenery =
-      '<rect x="245" y="160" width="260" height="205" rx="30" fill="#f6f4e5" stroke="#99aea1" stroke-width="8"/><rect data-filled-tank x="255" y="345" width="240" height="10" rx="22" fill="#a1ccd4"/><path d="M245 190H505" stroke="#deb276" stroke-width="5" stroke-dasharray="12 10"/>';
+      '<rect x="245" y="160" width="260" height="205" rx="30" fill="#f6f4e5" stroke="#99aea1" stroke-width="8"/><rect data-filled-tank x="255" y="345" width="240" height="10" rx="22" fill="#78bed1"/><path data-tank-surface d="M267 348q27-7 54 0t54 0t54 0t54 0" fill="none" stroke="#e5f8f7" stroke-width="4"/><path d="M245 190H505" stroke="#deb276" stroke-width="5" stroke-dasharray="12 10"/>';
     path = [
       [690, 310],
       [690, 310],
@@ -510,7 +574,7 @@ export function outcomeScene(mission) {
               ),
             ).join("")
           : stageScenery({ scene: "lighthouse" }) +
-            '<path data-glow d="M450 125 760 55V205Z" fill="#f3d78d" opacity=".5"/>';
+            '<g data-lighthouse-beam opacity="0"><path d="M450 125 790 32V218Z" fill="#f5ce5e" opacity=".52"/><path d="M450 125 785 80V170Z" fill="#fff0a0" opacity=".8"/><circle cx="450" cy="125" r="17" fill="#fff4ad" stroke="#dfaa48" stroke-width="4"/></g>';
     path = [
       [230, 325],
       [230, 325],
@@ -549,6 +613,10 @@ export function outcomeScene(mission) {
     ];
     scale = 1.5;
   }
+  const staysInPlace = path.every(([x, y]) => Math.hypot(x - path[0][0], y - path[0][1]) <= 24);
+  const resultCenter = staysInPlace && !["hop", "shake", "swing", "seesaw"].includes(type)
+    ? MISSION_RESULT_CENTERS[mission.id] || RESULT_CENTERS[type] || path[0]
+    : null;
   const effects = ["shake", "shine", "smile", "hop"].includes(type)
     ? [0, 1, 2, 3, 4, 5]
         .map((i) =>
@@ -588,21 +656,30 @@ export function outcomeScene(mission) {
         scale,
         "data-resolution-actor",
       ) +
-      effects,
+      effects +
+      resultAccent(resultCenter),
     type,
     path,
     scale,
-    duration: type === "climb" ? 3400 : 2800,
+    duration: 4000,
   };
 }
 export function playOutcome(svg, mission, onComplete) {
   const configuration = outcomeScene(mission),
     node = svg.querySelector("[data-resolution-actor]");
+  const accent = bindResultAccent(svg);
+  const beam = svg.querySelector("[data-lighthouse-beam]");
+  const flash = svg.querySelector("[data-photo-flash]");
+  const tank = svg.querySelector("[data-filled-tank]");
+  const waterSurface = svg.querySelector("[data-tank-surface]");
+  const smoke = [...svg.querySelectorAll("[data-smoke]")];
+  const fireflies = [...svg.querySelectorAll("[data-firefly]")];
   return timeline(
     configuration.duration,
     (u) => {
       const { type, path, scale } = configuration,
         p = interpolate(path, u);
+      accent(u);
       if (type === "climb") {
         const climb =
           u < 0.18
@@ -663,14 +740,13 @@ export function playOutcome(svg, mission, onComplete) {
           `translate(${450 + Math.cos(a) * 170} ${290 + Math.sin(a) * 36}) scale(1)`,
         );
       });
-      svg
-        .querySelectorAll("[data-firefly]")
-        .forEach((fly, i) =>
-          fly.setAttribute(
-            "opacity",
-            String(0.45 + 0.55 * Math.abs(Math.sin(u * 10 + i))),
-          ),
-        );
+      fireflies.forEach((fly, index) => {
+        const drift = Math.sin(u * Math.PI * 2 + index);
+        const x = 250 + (index % 5) * 90 + drift * 26;
+        const y = 180 + Math.floor(index / 5) * 90 - u * 40 + drift * 12;
+        fly.setAttribute("transform", `translate(${x} ${y}) scale(${0.55 + ease(u) * 0.55})`);
+        fly.setAttribute("opacity", String(0.55 + 0.45 * Math.abs(drift)));
+      });
       svg
         .querySelector("[data-drain-water]")
         ?.setAttribute(
@@ -692,8 +768,13 @@ export function playOutcome(svg, mission, onComplete) {
           ),
         );
       svg
-        .querySelectorAll("[data-cover],[data-smoke]")
+        .querySelectorAll("[data-cover]")
         .forEach((cover) => cover.setAttribute("opacity", String(1 - u)));
+      smoke.forEach((cloud, index) => {
+        const drift = ease(Math.min(1, u / 0.8));
+        cloud.setAttribute("transform", `translate(${290 + index * 55 + (index - 1) * drift * 77} ${220 - index * 18 - drift * 120}) scale(${0.7 + drift * 0.65})`);
+        cloud.setAttribute("opacity", String(1 - drift));
+      });
       svg
         .querySelector("[data-food]")
         ?.setAttribute("opacity", String(1 - u * 0.9));
@@ -708,10 +789,15 @@ export function playOutcome(svg, mission, onComplete) {
         ?.setAttribute("opacity", String(u));
       svg
         .querySelector("[data-glow]")
-        ?.setAttribute("opacity", String(0.25 + u * 0.5));
-      svg
-        .querySelector("[data-photo-flash]")
-        ?.setAttribute("opacity", String(Math.max(0, 1 - u * 5) * 0.65));
+        ?.setAttribute("opacity", String(0.15 + 0.85 * ease(Math.min(1, u / 0.55))));
+      if (beam) {
+        beam.setAttribute("opacity", String(ease(Math.min(1, u / 0.32))));
+        beam.setAttribute("transform", `rotate(${-17 + ease(u) * 33} 450 125)`);
+      }
+      if (flash) {
+        const shutter = Math.max(0, 1 - Math.abs(u - 0.22) / 0.17);
+        flash.setAttribute("opacity", String(ease(shutter) * 0.85));
+      }
       svg
         .querySelector("[data-big-bubble]")
         ?.setAttribute(
@@ -748,12 +834,12 @@ export function playOutcome(svg, mission, onComplete) {
             `translate(${250 + i * 200} ${245 - u * 75}) scale(.6)`,
           ),
         );
-      svg
-        .querySelector("[data-filled-tank]")
-        ?.setAttribute("y", String(345 - u * 160));
-      svg
-        .querySelector("[data-filled-tank]")
-        ?.setAttribute("height", String(10 + u * 160));
+      if (tank) {
+        const rise = ease(Math.min(1, u / 0.78)) * 160;
+        tank.setAttribute("y", String(345 - rise));
+        tank.setAttribute("height", String(10 + rise));
+        waterSurface.setAttribute("transform", `translate(0 ${-rise})`);
+      }
       svg
         .querySelectorAll("[data-outcome-bell]")
         .forEach((bell, index) =>
@@ -811,7 +897,7 @@ export function playThanks(svg, onComplete) {
   const vehicle = friend.dataset.vehicle === "true";
   const hearts = bindHeartBurst(svg, { x: 450, y: 275, width: 315, height: 204 });
   return timeline(
-    6000,
+    4000,
     (u) => {
       const { x, y, angle } = celebrationMotion(u, vehicle);
       friend.setAttribute("transform", `translate(${450 + x} ${300 + y}) rotate(${angle}) scale(2.7)`);

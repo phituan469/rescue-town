@@ -1,5 +1,11 @@
 # Rescue Town changelog
 
+## 17 December 2026 — Rescue outcome timing
+
+- Set rescue outcomes and individual thank-yous to four seconds each.
+- Made outcomes without a travel path easier to see with a highlight around
+  the result and stronger effects for light, water, smoke, and photos.
+
 ## 16 December 2026 — Celebrations and reliability
 
 - Extended rescue thank-yous to six seconds with two animal jumps, a bigger
