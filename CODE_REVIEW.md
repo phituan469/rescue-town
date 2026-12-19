@@ -36,7 +36,7 @@ The checklist and Explore town navigation have separate browser checks.
   Turn gestures now save partial changes on release or interruption and save
   earned actions immediately. Fill still writes at intervals while held.
 - Reuse localized mission labels between editor rows. At the ten-task limit,
-  redrawing the editor produces 1,000 mission options.
+  redrawing the editor produces 1,700 mission options.
 - Pin the browser test dependency and add a pre-publication CI check.
 - Verify a physical iPhone with Safari and VoiceOver, including the English and
   Swedish narration voices.

@@ -10,6 +10,7 @@ import { actor, isVehicle, poseActor, PASSENGERS } from "./actors.js";
 import { timeline } from "./timeline.js";
 import { bindHeartBurst, celebrationMotion, heartBurstMarkup } from "./celebration.js";
 import { stageScenery } from "./activities.js";
+import { AIRFIELD_OUTCOMES, airfieldOutcome, bindAirfieldOutcome } from "./airfield.js";
 import { t } from "../i18n.js";
 import { buildingPlatform, collectedItems, collectionLayout } from "./collections.js";
 
@@ -58,6 +59,7 @@ export const OUTCOME_TYPES = new Set([
   "photo",
   "bubble",
   "walk",
+  ...AIRFIELD_OUTCOMES,
 ]);
 const g = (content, x, y, scale = 1, attrs = "") =>
   `<g transform="translate(${x} ${y}) scale(${scale})" ${attrs}>${content}</g>`;
@@ -71,6 +73,7 @@ const interpolate = (points, u) => {
   ];
 };
 const RESULT_CENTERS = {
+  "air-windsock": [510, 258],
   bell: [450, 150],
   bubble: [450, 190],
   build: [462, 300],
@@ -141,7 +144,7 @@ const isKiteFlight = (mission) =>
 
 export function outcomeScene(mission) {
   const type = mission.outcome,
-    water = ["sail", "swim", "flow"].includes(type),
+    water = ["sail", "swim", "flow", "air-water"].includes(type),
     kind = mission.character;
   let scenery = "",
     path = [
@@ -149,7 +152,10 @@ export function outcomeScene(mission) {
       [450, 290],
     ],
     scale = 2.1;
-  if (type === "climb") {
+  const airfield = airfieldOutcome(mission);
+  if (airfield) {
+    ({ scenery, path, scale } = airfield);
+  } else if (type === "climb") {
     scenery =
       mission.id === "rooftop-teddy"
         ? house(490, 338, 210, "#e7cba4", "#c19076")
@@ -626,7 +632,7 @@ export function outcomeScene(mission) {
     scale = 1.5;
   }
   if (type === "swish") path = [[310, 293], [385, 293], [500, 293], [595, 293]];
-  const night = ["firefly-meadow", "bat-moon-trail", "party-star-lanterns"].includes(mission.id);
+  const night = type === "air-night-landing" || ["firefly-meadow", "bat-moon-trail", "party-star-lanterns"].includes(mission.id);
   const staysInPlace = path.every(([x, y]) => Math.hypot(x - path[0][0], y - path[0][1]) <= 24);
   const resultCenter = staysInPlace && !["hop", "shake", "swing", "seesaw"].includes(type)
     ? MISSION_RESULT_CENTERS[mission.id] || RESULT_CENTERS[type] || path[0]
@@ -667,12 +673,13 @@ export function outcomeScene(mission) {
                       ? "egg"
                       : "parcel"
                   : null,
-            }),
+            }) + (airfield?.attachments || ""),
         path[0][0],
         path[0][1],
         scale,
         "data-resolution-actor",
       ) +
+      (airfield?.foreground || "") +
       effects +
       resultAccent(resultCenter),
     type,
@@ -685,6 +692,9 @@ export function playOutcome(svg, mission, onComplete) {
   const configuration = outcomeScene(mission),
     node = svg.querySelector("[data-resolution-actor]");
   const accent = bindResultAccent(svg);
+  const updateAirfield = AIRFIELD_OUTCOMES.includes(configuration.type)
+    ? bindAirfieldOutcome(svg, configuration.type)
+    : null;
   const beam = svg.querySelector("[data-lighthouse-beam]");
   const flash = svg.querySelector("[data-photo-flash]");
   const tank = svg.querySelector("[data-filled-tank]");
@@ -715,7 +725,7 @@ export function playOutcome(svg, mission, onComplete) {
         p[1] = climb[1];
       }
       let jump = 0,
-        rotation = 0;
+        rotation = updateAirfield?.(u, p) || 0;
       if (type === "hop")
         jump =
           -Math.abs(

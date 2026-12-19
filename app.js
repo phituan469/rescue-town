@@ -156,6 +156,7 @@ function townMap() {
       .join("")}
     ${house(117, 223, 125, "#e5bc8d", "#c78b6a")}${house(369, 198, 148, "#e7b49a", "#b97157", t("rescueSign"))}${house(652, 207, 115, "#e7ca89", "#bc9865")}
     ${house(89, 381, 115, "#d6b7cb", "#a48ba9", t("careSign"))}${house(415, 345, 130, "#cfbc9a", "#9ba58a")}
+    <g transform="translate(311 277) rotate(-16)" aria-hidden="true"><rect x="-58" y="-11" width="116" height="22" rx="6" fill="#8ca3a5"/><path d="M-48 0H48" stroke="#fff2d7" stroke-width="2.5" stroke-dasharray="7 6"/></g>
     <g transform="translate(690 344)"><path d="M-20 25V-35H65v60M22-35v42" fill="none" stroke="#ae9570" stroke-width="6"/><rect x="7" y="8" width="31" height="7" rx="3" fill="#dca569"/><path d="M55-35 99 25h-36" fill="none" stroke="#b5bd9d" stroke-width="9"/></g>
     <g transform="translate(710 550)">${house(-50, 12, 115, "#d99878", "#a77457")}<path d="M-77 28h174m-154-16v29m31-29v29m31-29v29m31-29v29m31-29v29" stroke="#d0bb8c" stroke-width="5"/></g>
     <g transform="translate(436 470)"><path d="M-24 34-12-47H12L24 34Z" fill="#dfcfac"/><g class="map-windmill"><path d="M0-21V-76M0-21H55M0-21V34M0-21H-55" stroke="#b89873" stroke-width="11"/><circle cy="-21" r="10" fill="#f1dfb4"/></g></g>

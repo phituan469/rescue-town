@@ -1,4 +1,5 @@
 import { art, prop } from "./art.js";
+import { EXTRA_VEHICLES } from "./extra-art.js";
 export const PASSENGERS = ["cat", "dog", "bunny", "bear"];
 export const isVehicle = (kind) =>
   [
@@ -9,12 +10,7 @@ export const isVehicle = (kind) =>
     "boat",
     "crane",
     "train",
-    "helicopter",
-    "bicycle",
-    "mixer",
-    "buggy",
-    "cart",
-  ].includes(kind);
+  ].includes(kind) || EXTRA_VEHICLES.includes(kind);
 const fur = {
   duck: "#f7cf65",
   chick: "#f4ce68",

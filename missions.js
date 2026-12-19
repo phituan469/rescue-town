@@ -83,6 +83,14 @@ export const AREAS = [
     x: 450,
     y: 620,
   },
+  {
+    id: "airfield",
+    name: "Airfield",
+    color: "#99c2d6",
+    icon: "plane",
+    x: 365,
+    y: 360,
+  },
 ];
 
 // [id, title, activity, character, prop, instruction, ending]
@@ -560,7 +568,7 @@ const definitions = {
 };
 
 const originalMissions = AREAS.flatMap((area) =>
-  definitions[area.id].map((row, index) => ({
+  (definitions[area.id] || []).map((row, index) => ({
     id: row[0],
     title: row[1],
     activity: row[2],

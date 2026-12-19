@@ -1,5 +1,11 @@
 # Rescue Town changelog
 
+## Airfield expansion
+
+- Added Airfield to Explore town with 20 English and Swedish missions, bringing
+  the catalog to 170. Rescues include a night landing, a balloon picnic, a
+  helicopter landing, and a seaplane splashdown.
+
 ## 19 December 2026 — More rescues across town
 
 - Added 50 English and Swedish missions, five in each neighborhood, for 150 total.

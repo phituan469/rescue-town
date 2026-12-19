@@ -18,6 +18,11 @@ export const EXTRA_VEHICLES = [
   "mixer",
   "buggy",
   "cart",
+  "plane",
+  "cargo-plane",
+  "glider",
+  "hot-air-balloon",
+  "seaplane",
 ];
 const face =
   '<g fill="#274b42"><circle cx="-12" cy="-8" r="3"/><circle cx="12" cy="-8" r="3"/></g><path d="M-7 5Q0 15 7 5" fill="none" stroke="#52725a" stroke-width="3" stroke-linecap="round"/>';
@@ -102,7 +107,21 @@ export function extraAnimal(kind) {
 }
 export function extraVehicle(kind, color = "#deae65") {
   if (kind === "helicopter")
-    return '<path d="M-17-8-58-21-58 0-25 9" fill="#87b5ad"/><ellipse cy="0" rx="39" ry="27" fill="#83b6ad"/><path d="M6-22Q38-16 38 2H6Z" fill="#d2e9e8"/><path d="M-36 34H36M-22 21v13M22 21v13M0-27V-38M-56-40H56" stroke="#6e8e83" stroke-width="5" stroke-linecap="round"/>';
+    return '<path d="M-17-8-58-21-58 0-25 9" fill="#87b5ad"/><ellipse cy="0" rx="39" ry="27" fill="#83b6ad"/><path d="M6-22Q38-16 38 2H6Z" fill="#d2e9e8"/><path d="M-36 34H36M-22 21v13M22 21v13M0-27V-38" stroke="#6e8e83" stroke-width="5" stroke-linecap="round"/><path data-air-rotor d="M-56-40H56" stroke="#6e8e83" stroke-width="5" stroke-linecap="round"/>';
+  if (kind === "hot-air-balloon")
+    return '<path d="M-20 17-11 44M20 17 11 44" stroke="#8d735d" stroke-width="3"/><path d="M-17 37H17L13 57H-13Z" fill="#aa7850"/><path d="M-15 42H15M-14 49H14" stroke="#e1b780" stroke-width="3"/><path d="M0-60C-49-60-54-23-36 0L-20 20H20L36 0C54-23 49-60 0-60Z" fill="#db8c91"/><path d="M0-60C-25-60-22-18-14 4L-9 20H9L14 4C22-18 25-60 0-60Z" fill="#ffdb8d"/>';
+  if (kind === "glider")
+    return '<path d="M-63-5-57-27-45-23-37-7 36-10Q57-10 65 1 58 13 34 14L-56 8Z" fill="#f6e8c7"/><path d="M-11 2-47 35-15 39 33 9Z" fill="#b3a4ce"/><path d="M15-10Q26-25 43-9Z" fill="#91bfc8"/><path d="M-53 6H33" stroke="#c68ba5" stroke-width="4"/>';
+  if (["plane", "cargo-plane", "seaplane"].includes(kind)) {
+    const colors = { plane: "#e9ae66", "cargo-plane": "#d69576", seaplane: "#6faab7" };
+    const undercarriage = kind === "seaplane"
+      ? '<path d="M-25 10v21M17 10v21M-43 31H40L28 42H-37Z" fill="#79a8b6" stroke="#527986" stroke-width="4"/>'
+      : '<path d="M-25 10v20M21 10v20" stroke="#657c77" stroke-width="5"/><g fill="#536e68"><circle cx="-25" cy="29" r="7"/><circle cx="21" cy="29" r="9"/></g>';
+    const cargoDoor = kind === "cargo-plane"
+      ? '<rect x="-22" y="-9" width="26" height="24" rx="3" fill="#b87860" stroke="#f6dcac" stroke-width="2"/>'
+      : '<circle cx="-9" cy="-7" r="5" fill="#f1eee0"/>';
+    return `${undercarriage}<path d="M-51-6-57-32-42-30-26-13H29Q51-13 57 1 51 19 28 19L-49 12Q-59 5-51-6Z" fill="${colors[kind]}"/><path d="M22-13Q38-16 48-3H22Z" fill="#dcebf0"/>${cargoDoor}<path d="M-4 8-33 34-8 38 31 11Z" fill="#f6dfac"/><g transform="translate(57 1)"><path data-air-propeller d="M0-22V22" stroke="#607982" stroke-width="6" stroke-linecap="round"/><circle r="4" fill="#f5dcc0"/></g>`;
+  }
   if (kind === "bicycle")
     return '<g fill="none" stroke="#526d64" stroke-width="5"><circle cx="-35" cy="27" r="24"/><circle cx="35" cy="27" r="24"/></g><path d="M-35 27-16-12 8 27-35 27 5-6 35 27 19-31H35M-24-17H-5" fill="none" stroke="#e19a6c" stroke-width="6" stroke-linejoin="round"/>';
   if (kind === "buggy" || kind === "cart")
@@ -113,6 +132,19 @@ export function extraVehicle(kind, color = "#deae65") {
 }
 export function extraProp(kind, color = "#e4bd70") {
   switch (kind) {
+    case "cone":
+      return '<path d="M-21 24-8-34H8L21 24Z" fill="#e28d60"/><path d="M-14-4H14L17 8H-17Z" fill="#fff0cf"/><rect x="-32" y="23" width="64" height="10" rx="4" fill="#a36f5a"/>';
+    case "luggage":
+      return `<path d="M-13-19V-32H13V-19" fill="none" stroke="#78664f" stroke-width="6"/><rect x="-36" y="-22" width="72" height="52" rx="9" fill="${color}" stroke="#97795f" stroke-width="3"/><path d="M-18-19V27M18-19V27" stroke="#fff1cf" stroke-width="5"/>`;
+    case "windsock":
+      return '<path d="M-27 39V-34" stroke="#617f83" stroke-width="6" stroke-linecap="round"/><g transform="translate(-27 -30)"><g data-air-sock><path d="M1-4 61 3 61 15 1 23Z" fill="#dc8b67"/><path d="M21-1 33 0 33 19 21 21Z M45 1 53 2 53 16 45 18Z" fill="#fff3d5"/></g></g>';
+    case "wind":
+      return '<path d="M-42-16H16Q36-16 29-30M-31 0H35Q47 0 43-13M-38 16H13Q30 16 24 30" fill="none" stroke="#79a6b2" stroke-width="6" stroke-linecap="round"/>';
+    case "button":
+      return '<rect x="-40" y="-40" width="80" height="80" rx="15" fill="#788d96"/><circle r="26" fill="#d38269"/><circle cy="-5" r="19" fill="#e7aa82"/>';
+    case "propeller":
+      return '<path d="M0 0Q-52-28-37-39-19-53 0 0Q52 28 37 39 19 53 0 0Z M0 0Q-28 52-39 37-53 19 0 0Q28-52 39-37 53-19 0 0Z" fill="#789da7"/><circle r="11" fill="#edc17e"/>';
+
     case "buoy":
       return `<ellipse cy="28" rx="39" ry="12" fill="#a5d5df" opacity=".65"/><path d="M-29 20-17-22Q0-38 17-22L29 20Q0 40-29 20Z" fill="${color}" stroke="#8d7860" stroke-width="3"/><path d="M-23 0Q0 10 23 0" fill="none" stroke="#fff5d8" stroke-width="8"/><path d="M-5-28V-36Q0-44 5-36V-28" fill="none" stroke="#6e8875" stroke-width="4"/>`;
     case "sparkle":

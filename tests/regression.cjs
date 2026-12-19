@@ -517,7 +517,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "Responsive town, assets, 150 missions, and online-only setup",
+    "Responsive town, assets, 170 missions, and online-only setup",
     async () => {
       const { page, context, errors } = await newPage();
       await page.screenshot({
@@ -537,8 +537,12 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await pin.press("Enter");
       assert.equal(await page.locator(`[data-filter="${area}"]`).getAttribute("aria-pressed"), "true");
       assert.equal(await page.locator("[data-mission]").count(), 15);
+      await page.locator('#town-dialog [data-filter="map"]').click();
+      await page.locator('#town-dialog [data-area="airfield"]').press("Enter");
+      assert.equal(await page.locator('[data-filter="airfield"]').getAttribute("aria-pressed"), "true");
+      assert.equal(await page.locator("[data-mission]").count(), 20);
       await page.locator('#town-dialog [data-filter="all"]').click();
-      assert.equal(await page.locator("[data-mission]").count(), 150);
+      assert.equal(await page.locator("[data-mission]").count(), 170);
       await page.locator("#town-dialog [data-close]").click();
       for (const width of [390, 320, 768]) {
         await page.setViewportSize({ width, height: 844 });
@@ -567,7 +571,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "All 150 missions are playable through their visible controls",
+    "All 170 missions are playable through their visible controls",
     async () => {
       const { page, context, errors } = await newPage();
       if (!process.env.MISSION_AUDIT)
@@ -608,10 +612,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         missionChecks.filter((item) => item.language === "en" && !item.pass),
         [],
       );
-      assert.equal(state.completed.length, 150);
+      assert.equal(state.completed.length, 170);
       assert.equal(
         Object.values(state.plays).reduce((a, b) => a + b, 0),
-        150,
+        170,
       );
       assert.ok(state.routines.morning.every((task) => !task.done));
       assert.deepEqual(errors, []);
@@ -945,7 +949,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(await page.locator("#parent-title").textContent(), "Vuxna");
       assert.equal(
         await page.locator("[data-assign]").first().locator("option").count(),
-        150,
+        170,
       );
       assert.equal(
         await page.locator("#task-type option").first().textContent(),
@@ -1017,7 +1021,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         missionChecks.filter((item) => item.language === "sv" && !item.pass),
         [],
       );
-      assert.equal((await saved(page)).completed.length, 150);
+      assert.equal((await saved(page)).completed.length, 170);
       assert.deepEqual(errors, []);
       await context.close();
     },
@@ -1625,7 +1629,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "Catalog has 150 unique bilingual missions, fifteen per area, and explicit valid outcomes",
+    "Catalog has 170 unique bilingual missions across eleven neighborhoods, and explicit valid outcomes",
     async () => {
       const { page, context, errors } = await newPage();
       const catalog = await page.evaluate(async () => {
@@ -1649,9 +1653,9 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
           ),
         };
       });
-      assert.equal(catalog.count, 150);
-      assert.equal(catalog.unique, 150);
-      assert.deepEqual(catalog.areas, Array(10).fill(15));
+      assert.equal(catalog.count, 170);
+      assert.equal(catalog.unique, 170);
+      assert.deepEqual(catalog.areas, [...Array(10).fill(15), 20]);
       assert.ok(catalog.valid);
       await page.locator("#explore-town").click();
       assert.ok(
@@ -1880,6 +1884,20 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         assert.ok((await x()) > start + 80, mission);
       }
 
+      await seed("airfield-dawn-departure");
+      assert.equal(await page.locator("[data-air-light]").count(), 8);
+      const runway = await y();
+      await page.clock.runFor(2800);
+      assert.ok((await y()) < runway - 75);
+      await page.clock.runFor(1400);
+      await page.locator('.game-shell[data-phase="thanks"]').waitFor();
+
+      await seed("airfield-seaplane-inlet");
+      const wake = page.locator("[data-air-wake]");
+      assert.equal(Number(await wake.getAttribute("opacity")), 0);
+      await page.clock.runFor(2800);
+      assert.ok(Number(await wake.getAttribute("opacity")) > 0.8);
+
       await seed("lighthouse-lights");
       const beam = page.locator("[data-lighthouse-beam]");
       const initialBeam = await beam.getAttribute("transform");
@@ -1934,7 +1952,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
           valid: chosen.every((id) => MISSIONS.some((m) => m.id === id)),
         };
       });
-      assert.deepEqual(rotation, { unique: 150, valid: true });
+      assert.deepEqual(rotation, { unique: 170, valid: true });
       await page.reload();
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();

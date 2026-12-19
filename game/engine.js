@@ -337,6 +337,10 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     return `${group('<ellipse cy="78" rx="115" ry="18" fill="#65896d" opacity=".14"/>', 450, 322)}${group('<rect x="-65" y="-80" width="130" height="145" fill="transparent"/>' + art(mission.character), 450, 295, 2.7, `class="hello-friend" role="button" tabindex="0" aria-label="${t("sayHello")}" data-hello`)}<g class="hello-bubble"><rect x="534" y="139" width="190" height="68" rx="28" fill="#fffaf0"/><path d="M546 197 527 222 579 204" fill="#fffaf0"/><text x="629" y="183" text-anchor="middle" fill="#3c6254" font-family="inherit" font-size="29" font-weight="750">${t("helloHelper")}</text></g><circle class="tap-ripple" cx="450" cy="316" r="121" fill="none" stroke="#fff" stroke-width="4" opacity=".8"/>`;
   }
   function targetPositions() {
+    if (mission.scene === "air-pad")
+      return [[290, 253], [610, 253], [290, 368], [610, 368]];
+    if (mission.scene === "air-runway" && mission.activity === "build")
+      return [258, 386, 514, 642].map((x) => [x, mission.prop === "light" ? 310 : 352]);
     if (mission.scene === "table")
       return [300, 400, 500, 600].map((x) => [x, 285]);
     if (mission.scene === "rainbow") return [[450, 270]];
@@ -610,6 +614,8 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
                       [570, 345],
                       [650, 350],
                     ]
+                  : mission.scene === "air-runway"
+                    ? [235, 300, 365, 430, 495, 560, 625].map((x, index) => [x, 337 + (index % 2) * 25])
                   : ["road", "water"].includes(mission.scene)
                     ? [
                         [290, 320],
@@ -636,6 +642,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
           : [
                 "slide",
                 "road",
+                "air-runway",
                 "water",
                 "drain",
                 "grill",
@@ -703,6 +710,8 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
       .join("")}`;
   }
   function guidePoints() {
+    if (mission.scene === "air-runway")
+      return [168, 278, 388, 498, 608, 718].map((x) => [x, 350]);
     if (mission.scene === "sky")
       return [
         [170, 140],
@@ -743,7 +752,8 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
     const points = guidePoints(),
       last = stepProgress(mission, mission.offset).at(-1),
       start = points[last === undefined ? 0 : last + 1];
-    return `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>${stageScenery(mission) || ""}${points
+    const road = `<path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="${mission.area === "harbor" ? "#87bec4" : "#a5bba3"}" stroke-width="91" stroke-linecap="round" stroke-linejoin="round"/><path d="M${points.map((p) => p.join(" ")).join(" L")}" fill="none" stroke="#f8f2d7" stroke-width="4" stroke-dasharray="12 15" stroke-linecap="round"/>`;
+    return `${mission.scene === "air-runway" ? "" : road}${stageScenery(mission) || ""}${points
       .slice(1)
       .map(([x, y], i) =>
         group(

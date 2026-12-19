@@ -1,3 +1,4 @@
+import { AIRFIELD_MISSIONS } from "./airfield-missions.js";
 import { EXPANSION_MISSIONS } from "./expansion-missions.js";
 
 // New missions retain their own stable IDs and bilingual, multi-step activities.
@@ -1446,7 +1447,7 @@ export const ADDITIONAL_MISSIONS = [
       ),
     ],
   ),
-  ...Object.entries(EXPANSION_MISSIONS).flatMap(([area, entries]) =>
+  ...Object.entries({ ...EXPANSION_MISSIONS, airfield: AIRFIELD_MISSIONS }).flatMap(([area, entries]) =>
     entries.map(([id, title, svTitle, character, ending, svEnding, outcome, steps]) =>
       mission(id, area, title, svTitle, character, ending, svEnding, outcome,
         steps.map((details) => step(...details)),

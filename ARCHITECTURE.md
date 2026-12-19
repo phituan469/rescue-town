@@ -6,10 +6,10 @@ dialogs. The site runs as static files under the GitHub Pages project path.
 
 | Area | Source |
 | --- | --- |
-| Catalog | `missions.js` combines the original 50 with 100 bilingual additions in `additional-missions.js` and `expansion-missions.js`. Steps specify their activity, prop, count, and prompts, plus scene options when needed. `outcome-config.js` supplies outcomes for the original missions. |
+| Catalog | `missions.js` combines the original 50 with 120 bilingual additions in `additional-missions.js`, `expansion-missions.js`, and `airfield-missions.js`. Steps specify their activity, prop, count, and prompts, plus scene options when needed. `outcome-config.js` supplies outcomes for the original missions. |
 | Language | `i18n.js` supplies shared UI and accessible labels. `mission-translations.js` supplies Swedish mission text. Additional mission steps carry both languages together. |
 | Gameplay | `game/engine.js` renders stages and handles placement, washing, finding, and guiding. `game/activities.js` contains other controls and scene art. `game/collections.js` renders shared delivery destinations and collected items. |
-| Presentation | `game/art.js`, `game/extra-art.js`, and `game/actors.js` supply SVG art. `game/outcomes.js` and `game/parade.js` use shared motion and hearts from `game/celebration.js` and the visibility-aware timeline in `game/timeline.js`. |
+| Presentation | `game/art.js`, `game/extra-art.js`, and `game/actors.js` supply SVG art. `game/outcomes.js` and `game/parade.js` use shared motion and hearts from `game/celebration.js` and the visibility-aware timeline in `game/timeline.js`. `game/airfield.js` shares runway scenery and defines the flight and ground outcomes. |
 | Persistence | `state.js` owns tasks, mission assignment, runs, completion records, and preferences. It normalizes local storage and checks for stale snapshots. The grown-up editor still updates some task fields directly in `app.js`. |
 
 ## Mission lifecycle

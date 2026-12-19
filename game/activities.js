@@ -2,6 +2,7 @@ import { art, prop, animal, vehicle, house, COLORS } from "./art.js";
 import { t } from "../i18n.js";
 import { save } from "../state.js";
 import { buildingPlatform } from "./collections.js";
+import { airfieldScenery } from "./airfield.js";
 
 const group = (content, x, y, scale = 1, attrs = "") =>
   `<g transform="translate(${x} ${y}) scale(${scale})" ${attrs}>${content}</g>`;
@@ -26,6 +27,8 @@ export const EXTRA_ACTIVITIES = [
 ];
 export function stageScenery(mission) {
   const scene = mission.scene;
+  const airfield = airfieldScenery(mission);
+  if (airfield) return airfield;
   if (scene === "sand")
     return (
       '<rect x="260" y="210" width="380" height="180" rx="35" fill="#e0c991" stroke="#bba079" stroke-width="13"/>' +
@@ -267,6 +270,12 @@ const pointsFor = (mission) => {
       [565, 310],
       [685, 310],
     ];
+  if (mission.area === "airfield") {
+    if (mission.outcome === "air-night-landing" || mission.outcome === "air-helipad")
+      return [[225, 135], [345, 174], [452, 220], [556, 273], [667, 330]];
+    if (mission.outcome === "air-show")
+      return [[220, 300], [327, 181], [442, 140], [558, 189], [677, 270]];
+  }
   if (mission.scene === "charging")
     return [
       [285, 300],
@@ -300,7 +309,7 @@ export function renderExtra(mission, solved, details) {
     base = stageScenery(mission) || "",
     positions = Array.from({ length: count }, (_, i) => [
       count === 1 ? 450 : 240 + (i * 420) / (count - 1),
-      280,
+      mission.activity === "tap" && mission.area === "airfield" && mission.prop === "light" ? 330 : 280,
     ]);
   const item = (index) => mission.props?.[index] || mission.prop;
   if (mission.activity === "rotate")
@@ -364,17 +373,20 @@ export function renderExtra(mission, solved, details) {
         )
         .join("")
     );
-  if (mission.activity === "turn")
+  if (mission.activity === "turn") {
+    const turnArt = ["wand", "propeller"].includes(mission.prop) ? mission.prop : "wheel";
+    const label = turnArt === "propeller" ? "turnPropeller" : "turnWheel";
     return (
       base +
       button(
-        `<circle r="135" fill="#fff8e6" stroke="#cad6b9" stroke-width="5"/><g data-wheel transform="rotate(${details[0] || 0})"><g transform="scale(2.5)">${prop(mission.prop === "wand" ? "wand" : "wheel", COLORS[mission.variantSeed % 4])}</g></g><circle r="112" fill="none" stroke="#a6c294" stroke-width="12" data-turn-progress pathLength="1" stroke-dasharray="${turnProgress(mission.localSolved, count)}" transform="rotate(-90)"/>`,
+        `<circle r="135" fill="#fff8e6" stroke="#cad6b9" stroke-width="5"/><g data-wheel transform="rotate(${details[0] || 0})"><g transform="scale(2.5)">${prop(turnArt, COLORS[mission.variantSeed % 4])}</g></g><circle r="112" fill="none" stroke="#a6c294" stroke-width="12" data-turn-progress pathLength="1" stroke-dasharray="${turnProgress(mission.localSolved, count)}" transform="rotate(-90)"/>`,
         450,
         280,
-        `data-turn aria-label="${t("turnWheel")}"`,
+        `data-turn aria-label="${t(label)}"`,
         1.1,
       )
     );
+  }
   if (mission.activity === "bubbles")
     return (
       base +
