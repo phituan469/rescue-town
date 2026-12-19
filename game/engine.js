@@ -544,7 +544,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
         .join("")}`;
     if (mission.prop === "wheel")
       return group(vehicle("bus", undefined, false), 450, 246, 3.4);
-    if (mission.prop === "bandage") return group(animal("dino"), 450, 260, 2.6);
+    if (mission.prop === "bandage") return group(animal(mission.character), 450, 260, 2.6);
     if (mission.prop === "blade")
       return `<path d="M390 365 413 170H487L510 365Z" fill="#edddbd" stroke="#bfae8e" stroke-width="4"/><circle cx="450" cy="245" r="24" fill="#b5966d"/>`;
     if (mission.activity === "decorate")
@@ -640,6 +640,7 @@ export function createGame({ dialog, run, onExit, sound, narrate }) {
                 "drain",
                 "grill",
                 "burrow",
+                "footprints",
                 "sand",
                 "teeth",
                 "tail",

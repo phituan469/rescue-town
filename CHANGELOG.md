@@ -1,5 +1,13 @@
 # Rescue Town changelog
 
+## 19 December 2026 — More rescues across town
+
+- Added 50 English and Swedish missions, five in each neighborhood, for 150 total.
+- Reviewed outcomes without a travel path and gave the rescue result meaningful
+  movement where it fit the story. Examples include the crane lowering its last
+  block, the charged bus pulling away, and the sun rising. Quiet results such as
+  the group photo continue to focus on the scene.
+
 ## 17 December 2026 — Rescue outcome timing
 
 - Set rescue outcomes and individual thank-yous to four seconds each.

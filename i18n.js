@@ -119,7 +119,7 @@ export const COPY = {
   littleHelp: ["A little help from you", "Lite hjälp från dig"],
   grownups: ["Grown-ups", "Vuxna"],
   playTogether: ["Play together", "Spela tillsammans"],
-  openFifty: [
+  openAllMissions: [
     "Open all {total} missions for free play.",
     "Öppna alla {total} uppdrag för fri lek.",
   ],
@@ -243,6 +243,7 @@ const areas = {
   party: ["Town square", "Torget"],
 };
 const characters = {
+  bat: ["Bat", "Fladdermusen"],
   frog: ["Frog", "Grodan"],
   squirrel: ["Squirrel", "Ekorren"],
   robin: ["Robin", "Rödhaken"],
@@ -333,6 +334,7 @@ const props = {
   apple: "Äpple",
   berry: "Bär",
   balloon: "Ballong",
+  buoy: "Boj",
   leaf: "Löv",
   hat: "Mössa",
   umbrella: "Paraply",

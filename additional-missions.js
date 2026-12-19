@@ -1,3 +1,5 @@
+import { EXPANSION_MISSIONS } from "./expansion-missions.js";
+
 // New missions retain their own stable IDs and bilingual, multi-step activities.
 const step = (activity, prop, instruction, sv, count = 4, options = {}) => ({
   activity,
@@ -1443,5 +1445,12 @@ export const ADDITIONAL_MISSIONS = [
         { scene: "sky" },
       ),
     ],
+  ),
+  ...Object.entries(EXPANSION_MISSIONS).flatMap(([area, entries]) =>
+    entries.map(([id, title, svTitle, character, ending, svEnding, outcome, steps]) =>
+      mission(id, area, title, svTitle, character, ending, svEnding, outcome,
+        steps.map((details) => step(...details)),
+      ),
+    ),
   ),
 ];

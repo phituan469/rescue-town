@@ -109,7 +109,7 @@ export function stageScenery(mission) {
         : "")
     );
   if (scene === "roof")
-    return house(290, 365, 320, "#e6c79b", "#c49475", t("toyShop"));
+    return house(290, 365, 320, "#e6c79b", "#c49475", mission.id === "farm-barn-roof" ? "" : t("toyShop"));
   if (scene === "ramp")
     return '<path d="M240 337 650 220V250L240 367Z" fill="#b9b69a"/><path d="M650 220v150" stroke="#9e9272" stroke-width="8"/>';
   if (scene === "slide")

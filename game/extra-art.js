@@ -1,4 +1,5 @@
 export const EXTRA_ANIMALS = [
+  "bat",
   "frog",
   "squirrel",
   "robin",
@@ -21,6 +22,13 @@ export const EXTRA_VEHICLES = [
 const face =
   '<g fill="#274b42"><circle cx="-12" cy="-8" r="3"/><circle cx="12" cy="-8" r="3"/></g><path d="M-7 5Q0 15 7 5" fill="none" stroke="#52725a" stroke-width="3" stroke-linecap="round"/>';
 export function extraAnimal(kind) {
+  if (kind === "bat")
+    return (
+      '<g data-bat-wing="-1"><path d="M-19-9Q-34-7-55-25L-61 16Q-45 7-38 29Q-31 13-15 22Z" fill="#7869a7"/><path d="M-29 2-53-12M-34 6-54 11" stroke="#998abc" stroke-width="3" stroke-linecap="round"/></g>' +
+      '<g data-bat-wing="1"><path d="M19-9Q34-7 55-25L61 16Q45 7 38 29Q31 13 15 22Z" fill="#7869a7"/><path d="M29 2 53-12M34 6 54 11" stroke="#998abc" stroke-width="3" stroke-linecap="round"/></g>' +
+      '<ellipse cy="23" rx="22" ry="25" fill="#9383bb"/><path d="M-23-7-24-43-5-24M23-7 24-43 5-24" fill="#9383bb"/><path d="M-19-23-20-34-12-26M19-23 20-34 12-26" fill="#dba5c3"/><circle cy="-6" r="27" fill="#b5a1d4"/>' +
+      face
+    );
   if (kind === "frog")
     return (
       '<ellipse cy="27" rx="33" ry="23" fill="#89b674"/><ellipse cx="-28" cy="43" rx="19" ry="9" fill="#76a960"/><ellipse cx="28" cy="43" rx="19" ry="9" fill="#76a960"/><circle cx="-21" cy="-27" r="15" fill="#8fbd7c"/><circle cx="21" cy="-27" r="15" fill="#8fbd7c"/><ellipse cy="-3" rx="39" ry="29" fill="#98c384"/>' +
@@ -105,6 +113,8 @@ export function extraVehicle(kind, color = "#deae65") {
 }
 export function extraProp(kind, color = "#e4bd70") {
   switch (kind) {
+    case "buoy":
+      return `<ellipse cy="28" rx="39" ry="12" fill="#a5d5df" opacity=".65"/><path d="M-29 20-17-22Q0-38 17-22L29 20Q0 40-29 20Z" fill="${color}" stroke="#8d7860" stroke-width="3"/><path d="M-23 0Q0 10 23 0" fill="none" stroke="#fff5d8" stroke-width="8"/><path d="M-5-28V-36Q0-44 5-36V-28" fill="none" stroke="#6e8875" stroke-width="4"/>`;
     case "sparkle":
       return `<path d="M0-45 10-10 45 0 10 10 0 45-10 10-45 0-10-10Z" fill="${color}"/>`;
     case "triangle":

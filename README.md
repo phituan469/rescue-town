@@ -1,6 +1,6 @@
 # Rescue Town
 
-A browser game that connects everyday routines to 100 short rescue adventures.
+A browser game that connects everyday routines to 150 short rescue adventures.
 Hosted at https://phituan469.github.io/rescue-town/.
 
 Slide a completed routine task to unlock its assigned mission. Say hello to
@@ -22,7 +22,7 @@ apply to new installations. Existing saved routine lists are preserved.
 The home page shows the routine checklist. Open **Explore town** to see the
 neighborhood map, then select a map pin or **All places** to browse missions.
 
-Turn on **Play together** to open all 100 missions for free play. The town shows
+Turn on **Play together** to open all 150 missions for free play. The town shows
 an unfinished routine rescue first, when one is available for that mission.
 Otherwise the toggle allows a separate practice run. Practice contributes to
 the town score without completing a checklist task. With Play together off,
@@ -37,7 +37,7 @@ jump twice and vehicles rock while hearts spread from the center. Reopening
 an interrupted outcome or thank-you resumes that phase. Continue can skip a
 presentation phase. Finished routine tasks show their checkmark.
 
-The EN/SV switch changes the interface, all 100 mission titles and instructions,
+The EN/SV switch changes the interface, all 150 mission titles and instructions,
 accessibility labels, and spoken prompts. The choice is saved on the device.
 Narration uses the browser's speech service and available English or Swedish
 voices. Switching languages preserves tasks, assigned missions, and progress.
@@ -45,7 +45,7 @@ Task cards use numbered headings and task icons on their slider handles.
 
 Morning and bedtime tasks receive fresh assignments each local day. Rotation
 favors available missions with the fewest completed plays and uses the oldest
-last play to break a tie. Each neighborhood has ten missions. Replays vary
+last play to break a tie. Each neighborhood has fifteen missions. Replays vary
 object positions, colors, and visual details using a saved variation seed. The seed and partial activity progress stay stable when
 reopening a run. Any-time tasks stay until edited or cleared.
 Unlocked unfinished rescues remain available when the day changes.

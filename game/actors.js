@@ -50,7 +50,7 @@ export function actor(
     '<path class="actor-grin" d="M-10 4Q0 21 10 4Z" fill="#805a47"/><path d="M-6 6H6" stroke="#fff8df" stroke-width="3" stroke-linecap="round"/>',
   );
   const paws =
-    kind === "octopus" || kind === "crab"
+    ["octopus", "crab", "bat"].includes(kind)
       ? ""
       : isVehicle(kind)
         ? `<g class="actor-lamps"><circle cx="-42" cy="8" r="5" fill="#ffe599"/><circle cx="42" cy="8" r="5" fill="#ffe599"/></g>`
@@ -112,6 +112,10 @@ export function poseActor(node, phase, u) {
         `rotate(${phase === "thanks" ? Math.sin(u * Math.PI * 4 + index * 0.5) * 9 : 0} 0 17)`,
       ),
     );
+  node.querySelectorAll("[data-bat-wing]").forEach((wing) => {
+    const flap = phase === "fly" ? Math.sin(u * Math.PI * 12) * 26 : 0;
+    wing.setAttribute("transform", `rotate(${flap * Number(wing.dataset.batWing)})`);
+  });
   const tail = node.querySelector("[data-actor-tail]");
   if (tail)
     tail.setAttribute(

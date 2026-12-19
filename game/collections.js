@@ -3,7 +3,7 @@ import { art, prop, vehicle, COLORS } from "./art.js";
 // Delivery controls share a drop zone; the delivered objects have their own
 // persistent positions so collecting never silently deletes the child's work.
 export function collectionLayout(mission) {
-  if (mission.id === "crane-blocks")
+  if (mission.id === "crane-blocks" || mission.scene === "building")
     return {
       drop: [462, 270],
       slots: [

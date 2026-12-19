@@ -46,3 +46,17 @@ The checklist and Explore town navigation have separate browser checks.
 Chromium passed all 32 regression groups, including all 100 English and all
 100 Swedish mission playthroughs. The intentionally unmatched regression
 filter exited with status 1.
+
+## 150-mission expansion verification
+
+The 32 Chromium regression groups reported PASS, including all 150 missions
+in each language. Three revised additions were replayed in English and
+Swedish after their final art or copy changes. The outcome checks verify
+crane hoisting, meaningful travel after several rescues, reduced motion,
+and the four-second timing.
+
+The outcome review kept still results such as the group photo and repaired
+roof focused on their reveal. New movement follows the story: the cleaned
+fire engine rolls, the cleaned harbor boat sails, the charged bus leaves,
+the groomed pony walks, the crane lowers a block, the blanket rises with
+breathing, and the sun rises.

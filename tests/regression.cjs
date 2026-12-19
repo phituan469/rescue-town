@@ -460,6 +460,13 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         );
       await page.locator('.game-shell[data-phase="outcome"]').waitFor();
       assert.equal(await page.locator("[data-collected]").count(), 4);
+      const suspended = page.locator("[data-hoisted-block]");
+      const hoistStart = await suspended.evaluate((node) => node.transform.baseVal.getItem(0).matrix.f);
+      await page.waitForFunction((start) => {
+        const block = document.querySelector("[data-hoisted-block]");
+        return block && block.transform.baseVal.getItem(0).matrix.f > start + 30;
+      }, hoistStart);
+
       const stack = await page
         .locator("[data-collected]")
         .evaluateAll((nodes) =>
@@ -510,7 +517,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "Responsive town, assets, hundred missions, and online-only setup",
+    "Responsive town, assets, 150 missions, and online-only setup",
     async () => {
       const { page, context, errors } = await newPage();
       await page.screenshot({
@@ -529,9 +536,9 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       const area = await pin.getAttribute("data-area");
       await pin.press("Enter");
       assert.equal(await page.locator(`[data-filter="${area}"]`).getAttribute("aria-pressed"), "true");
-      assert.equal(await page.locator("[data-mission]").count(), 10);
+      assert.equal(await page.locator("[data-mission]").count(), 15);
       await page.locator('#town-dialog [data-filter="all"]').click();
-      assert.equal(await page.locator("[data-mission]").count(), 100);
+      assert.equal(await page.locator("[data-mission]").count(), 150);
       await page.locator("#town-dialog [data-close]").click();
       for (const width of [390, 320, 768]) {
         await page.setViewportSize({ width, height: 844 });
@@ -560,7 +567,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "All hundred missions are playable through their visible controls",
+    "All 150 missions are playable through their visible controls",
     async () => {
       const { page, context, errors } = await newPage();
       if (!process.env.MISSION_AUDIT)
@@ -601,10 +608,10 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         missionChecks.filter((item) => item.language === "en" && !item.pass),
         [],
       );
-      assert.equal(state.completed.length, 100);
+      assert.equal(state.completed.length, 150);
       assert.equal(
         Object.values(state.plays).reduce((a, b) => a + b, 0),
-        100,
+        150,
       );
       assert.ok(state.routines.morning.every((task) => !task.done));
       assert.deepEqual(errors, []);
@@ -938,7 +945,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       assert.equal(await page.locator("#parent-title").textContent(), "Vuxna");
       assert.equal(
         await page.locator("[data-assign]").first().locator("option").count(),
-        100,
+        150,
       );
       assert.equal(
         await page.locator("#task-type option").first().textContent(),
@@ -1010,7 +1017,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         missionChecks.filter((item) => item.language === "sv" && !item.pass),
         [],
       );
-      assert.equal((await saved(page)).completed.length, 100);
+      assert.equal((await saved(page)).completed.length, 150);
       assert.deepEqual(errors, []);
       await context.close();
     },
@@ -1618,7 +1625,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
     },
   );
   await check(
-    "Catalog has 100 unique bilingual missions, ten per area, and explicit valid outcomes",
+    "Catalog has 150 unique bilingual missions, fifteen per area, and explicit valid outcomes",
     async () => {
       const { page, context, errors } = await newPage();
       const catalog = await page.evaluate(async () => {
@@ -1642,15 +1649,15 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
           ),
         };
       });
-      assert.equal(catalog.count, 100);
-      assert.equal(catalog.unique, 100);
-      assert.deepEqual(catalog.areas, Array(10).fill(10));
+      assert.equal(catalog.count, 150);
+      assert.equal(catalog.unique, 150);
+      assert.deepEqual(catalog.areas, Array(10).fill(15));
       assert.ok(catalog.valid);
       await page.locator("#explore-town").click();
       assert.ok(
         (
           await page.locator("#town-dialog [data-area]").first().getAttribute("aria-label")
-        ).includes("of 10"),
+        ).includes("of 15"),
       );
       assert.deepEqual(errors, []);
       await context.close();
@@ -1864,6 +1871,15 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
       await page
         .locator("#mission-dialog")
         .screenshot({ path: path.join(root, "test-results/dino-jump.png") });
+      for (const mission of ["muddy-engine", "harbor-clean", "pony-brush", "electric-bus"]) {
+        await seed(mission);
+        const actor = page.locator("[data-resolution-actor]");
+        const x = () => actor.evaluate((node) => node.transform.baseVal.getItem(0).matrix.e);
+        const start = await x();
+        await page.clock.runFor(2900);
+        assert.ok((await x()) > start + 80, mission);
+      }
+
       await seed("lighthouse-lights");
       const beam = page.locator("[data-lighthouse-beam]");
       const initialBeam = await beam.getAttribute("transform");
@@ -1906,7 +1922,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
         state.completed = [];
         state.playCounter = 0;
         const chosen = [];
-        for (let i = 0; i < 100; i++) {
+        for (let i = 0; i < MISSIONS.length; i++) {
           state.routines.morning = [];
           addTask("morning", "water");
           const task = state.routines.morning[0];
@@ -1918,7 +1934,7 @@ async function newPage(viewport = { width: 1440, height: 1100 }) {
           valid: chosen.every((id) => MISSIONS.some((m) => m.id === id)),
         };
       });
-      assert.deepEqual(rotation, { unique: 100, valid: true });
+      assert.deepEqual(rotation, { unique: 150, valid: true });
       await page.reload();
       await page.locator("#parent-button").press("Enter");
       await page.locator("#freeplay").check();

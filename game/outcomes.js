@@ -11,7 +11,7 @@ import { timeline } from "./timeline.js";
 import { bindHeartBurst, celebrationMotion, heartBurstMarkup } from "./celebration.js";
 import { stageScenery } from "./activities.js";
 import { t } from "../i18n.js";
-import { buildingPlatform, collectedItems } from "./collections.js";
+import { buildingPlatform, collectedItems, collectionLayout } from "./collections.js";
 
 export const OUTCOME_TYPES = new Set([
   "bell",
@@ -92,6 +92,7 @@ const RESULT_CENTERS = {
 const MISSION_RESULT_CENTERS = {
   "electric-bus": [450, 220],
   "firefly-meadow": [450, 220],
+  "party-star-lanterns": [450, 175],
   "leaky-hydrant": [450, 245],
   "puddle-drain": [450, 335],
   "roundabout-friends": [450, 290],
@@ -134,6 +135,10 @@ function bindResultAccent(svg) {
   };
 }
 
+const hasBandages = (mission) => mission.steps?.some((step) => step.prop === "bandage");
+const isKiteFlight = (mission) =>
+  mission.outcome === "soar" && mission.steps?.some((step) => step.prop === "kite");
+
 export function outcomeScene(mission) {
   const type = mission.outcome,
     water = ["sail", "swim", "flow"].includes(type),
@@ -148,7 +153,9 @@ export function outcomeScene(mission) {
     scenery =
       mission.id === "rooftop-teddy"
         ? house(490, 338, 210, "#e7cba4", "#c19076")
-        : tree(555, 350, 1.8);
+        : mission.id === "station-practice-ladder"
+          ? house(555, 350, 210, "#e7b49a", "#b97157")
+          : tree(555, 350, 1.8);
     scenery +=
       '<path d="M419 148V398M481 148V398" stroke="#b19b76" stroke-width="12" stroke-linecap="round"/>' +
       [179, 241, 303, 365]
@@ -364,12 +371,14 @@ export function outcomeScene(mission) {
     scenery =
       type === "land"
         ? '<ellipse cx="650" cy="355" rx="105" ry="31" fill="#c5d6ba"/><path d="M620 335v36m60-36v36m-60-18h60" stroke="#fff9e0" stroke-width="7"/>'
-        : g(
-            prop(mission.id === "tangled-kite" ? "kite" : "flower"),
-            650,
-            170,
-            2,
-          );
+        : isKiteFlight(mission)
+          ? '<path data-kite-line fill="none" stroke="#927c63" stroke-width="3"/>' +
+            g(actor(kind), 205, 355, 1.2)
+          : mission.id === "bat-moon-trail"
+            ? [300, 415, 540, 660].map((x, index) =>
+                g(prop("star", "#ffedb9"), x, 120 + (index % 2) * 55, 0.42),
+              ).join("")
+            : g(prop("flower"), 650, 170, 2);
     path =
       type === "land"
         ? [
@@ -392,9 +401,9 @@ export function outcomeScene(mission) {
       [450, 315],
     ];
     scale = 1.9;
-    if (mission.id === "toy-shop-roof") {
+    if (["toy-shop-roof", "farm-barn-roof"].includes(mission.id)) {
       scenery =
-        stageScenery({ scene: "roof" }) +
+        stageScenery({ id: mission.id, scene: "roof" }) +
         [320, 400, 480, 560]
           .map((x, i) => g(prop("star", COLORS[i]), x, 160, 0.4))
           .join("");
@@ -403,6 +412,11 @@ export function outcomeScene(mission) {
         [730, 320],
       ];
       scale = 1.4;
+    } else {
+      scenery += Array.from({ length: 10 }, (_, index) => {
+        const x = index < 5 ? 175 + index * 23 : 610 + (index - 5) * 23;
+        return g(prop("water"), x, 49 + (index % 3) * 34, 0.22, `data-shelter-rain="${x}"`);
+      }).join("");
     }
   } else if (type === "rainbow" || type === "sunrise") {
     scenery =
@@ -474,9 +488,16 @@ export function outcomeScene(mission) {
           ];
     scale = 1.5;
   } else if (type === "build") {
+    const delivery = mission.steps?.find((step) => step.activity === "collect");
+    const load = { ...mission, ...delivery, prop: "block" };
+    const blocks = Array.from({ length: delivery?.count ?? 4 }, (_, index) => index);
+    const last = blocks.pop();
+    const [x, y] = collectionLayout(load).slots[last];
     scenery =
       buildingPlatform() +
-      collectedItems({ ...mission, prop: "block" }, [0, 1, 2, 3]);
+      collectedItems(load, blocks) +
+      `<line data-hoist-line x1="${x}" y1="124" x2="${x}" y2="${y - 26}" stroke="#715a47" stroke-width="3"/>
+        <g data-hoisted-block data-hoist-floor="${y}">${collectedItems(load, [last])}</g>`;
     path = [
       [245, 290],
       [245, 290],
@@ -496,30 +517,15 @@ export function outcomeScene(mission) {
     scenery =
       '<rect x="260" y="280" width="380" height="105" rx="31" fill="#b7c7b1"/>' +
       g(prop("pillow"), 450, 225, 1.8) +
-      g(prop("blanket", "#c6b0cd"), 450, 330, 3);
+      `<g data-bed-breath>${g(prop("blanket", "#c6b0cd"), 450, 330, 3)}</g>`;
     path = [
       [450, 245],
       [450, 255],
     ];
     scale = 1.7;
   } else if (type === "eat") {
-    scenery = g(
-      prop(
-        mission.id === "ice-cream"
-          ? "scoop"
-          : mission.id === "bunny-lunch"
-            ? "carrot"
-            : mission.id === "tractor-hay"
-              ? "hay"
-              : mission.id === "squirrel-acorns"
-                ? "acorn"
-                : "apple",
-      ),
-      450,
-      343,
-      1,
-      "data-food",
-    );
+    const food = mission.steps?.find((step) => step.activity === "feed")?.prop ?? "apple";
+    scenery = `<g data-food-motion>${g(prop(food), 450, 343, 1, "data-food")}</g>`;
     path = [
       [450, 265],
       [450, 265],
@@ -563,7 +569,11 @@ export function outcomeScene(mission) {
     scenery =
       mission.id === "electric-bus"
         ? g(prop("energy"), 450, 220, 2.4, "data-glow")
-        : mission.id === "firefly-meadow"
+        : mission.id === "party-star-lanterns"
+          ? [280, 390, 510, 620].map((x, index) =>
+              g(prop("light", COLORS[index]), x, 175, 1.35, "data-party-lantern"),
+            ).join("")
+          : mission.id === "firefly-meadow"
           ? Array.from({ length: 9 }, (_, i) =>
               g(
                 prop("firefly"),
@@ -580,6 +590,8 @@ export function outcomeScene(mission) {
       [230, 325],
     ];
     scale = 1.4;
+    if (mission.id === "electric-bus")
+      path = [[230, 325], [230, 325], [460, 325], [730, 325]];
   } else if (type === "bell") {
     scenery = [290, 450, 610]
       .map((x, index) =>
@@ -613,11 +625,14 @@ export function outcomeScene(mission) {
     ];
     scale = 1.5;
   }
+  if (type === "swish") path = [[310, 293], [385, 293], [500, 293], [595, 293]];
+  const night = ["firefly-meadow", "bat-moon-trail", "party-star-lanterns"].includes(mission.id);
   const staysInPlace = path.every(([x, y]) => Math.hypot(x - path[0][0], y - path[0][1]) <= 24);
   const resultCenter = staysInPlace && !["hop", "shake", "swing", "seesaw"].includes(type)
     ? MISSION_RESULT_CENTERS[mission.id] || RESULT_CENTERS[type] || path[0]
     : null;
-  const effects = ["shake", "shine", "smile", "hop"].includes(type)
+  const effects = ["shake", "shine", "smile", "hop"].includes(type) ||
+    ["muddy-engine", "harbor-clean"].includes(mission.id)
     ? [0, 1, 2, 3, 4, 5]
         .map((i) =>
           g(
@@ -632,16 +647,18 @@ export function outcomeScene(mission) {
     : "";
   return {
     html:
-      (mission.id === "firefly-meadow"
+      (night
         ? '<rect width="900" height="550" fill="#607386"/><path d="M0 340Q450 220 900 340V550H0Z" fill="#7f987e"/>'
         : sceneBackground(water ? "harbor" : mission.area, mission.variant)) +
       scenery +
       g(
         mission.id === "paper-boat"
           ? prop("paperboat")
-          : actor(mission.id === "buggy-ramp" ? "buggy" : kind, {
-              bandages: mission.id === "dino-bandage",
-              toys: mission.id === "octopus-toys",
+          : isKiteFlight(mission)
+            ? prop("kite")
+            : actor(mission.id === "buggy-ramp" ? "buggy" : kind, {
+              bandages: hasBandages(mission),
+              toys: ["octopus-toys", "harbor-shell-gifts"].includes(mission.id),
               cargo:
                 type === "deliver"
                   ? mission.id === "milk-delivery"
@@ -674,6 +691,13 @@ export function playOutcome(svg, mission, onComplete) {
   const waterSurface = svg.querySelector("[data-tank-surface]");
   const smoke = [...svg.querySelectorAll("[data-smoke]")];
   const fireflies = [...svg.querySelectorAll("[data-firefly]")];
+  const hoist = svg.querySelector("[data-hoisted-block]");
+  const cable = svg.querySelector("[data-hoist-line]");
+  const food = svg.querySelector("[data-food-motion]");
+  const blanket = svg.querySelector("[data-bed-breath]");
+  const kiteLine = svg.querySelector("[data-kite-line]");
+  const lanterns = [...svg.querySelectorAll("[data-party-lantern]")];
+  const rain = [...svg.querySelectorAll("[data-shelter-rain]")];
   return timeline(
     configuration.duration,
     (u) => {
@@ -713,19 +737,35 @@ export function playOutcome(svg, mission, onComplete) {
         "transform",
         `translate(${p[0]} ${p[1] + jump}) scale(${scale}) rotate(${rotation})`,
       );
-      poseActor(
-        node,
-        type === "climb"
-          ? "climb"
-          : type === "eat"
-            ? "eat"
-            : type === "swish"
-              ? "swish"
-              : type === "sleep"
-                ? "sleep"
-                : "walk",
-        u,
-      );
+      const pose = { climb: "climb", eat: "eat", swish: "swish", sleep: "sleep", wave: "thanks" }[type]
+        ?? (mission.character === "bat" ? "fly" : "walk");
+      poseActor(node, pose, u);
+      if (kiteLine)
+        kiteLine.setAttribute("d", `M225 334Q${(225 + p[0]) / 2} ${p[1] + 115} ${p[0]} ${p[1]}`);
+      if (hoist) {
+        const lower = ease(Math.min(1, u / 0.65));
+        const height = (1 - lower) * 108;
+        hoist.setAttribute("transform", `translate(0 ${-height})`);
+        cable.setAttribute("y2", String(Number(hoist.dataset.hoistFloor) - 26 - height));
+        cable.setAttribute("opacity", String(1 - ease(Math.max(0, (u - 0.65) / 0.35))));
+      }
+      if (food) {
+        const bite = ease(Math.min(1, u / 0.78));
+        food.setAttribute("transform", `translate(450 ${343 - bite * 65}) scale(${1 - bite * 0.7}) translate(-450 -343)`);
+      }
+      if (blanket) {
+        const breath = 1 + Math.sin(u * Math.PI * 4) * 0.035;
+        blanket.setAttribute("transform", `translate(0 330) scale(1 ${breath}) translate(0 -330)`);
+      }
+      rain.forEach((drop, index) => {
+        const travel = (u * 1.8 + index * 0.13) % 1;
+        drop.setAttribute("transform", `translate(${drop.dataset.shelterRain} ${38 + travel * 344}) scale(.22)`);
+        drop.setAttribute("opacity", String(Math.sin(travel * Math.PI) * 0.8));
+      });
+      lanterns.forEach((lantern, index) => {
+        const lit = Math.min(1, Math.max(0, (u - index * 0.12) * 4));
+        lantern.setAttribute("opacity", String(0.22 + 0.78 * ease(lit)));
+      });
       if (type === "hop")
         node
           ?.querySelector("[data-actor-art]")
@@ -784,9 +824,10 @@ export function playOutcome(svg, mission, onComplete) {
           "transform",
           `translate(450 150) scale(${0.5 + ease(u) * 2.2})`,
         );
-      svg
-        .querySelector("[data-sky-reveal]")
-        ?.setAttribute("opacity", String(u));
+      const sky = svg.querySelector("[data-sky-reveal]");
+      sky?.setAttribute("opacity", String(u));
+      if (type === "sunrise")
+        sky.setAttribute("transform", `translate(0 ${(1 - ease(u)) * 115})`);
       svg
         .querySelector("[data-glow]")
         ?.setAttribute("opacity", String(0.15 + 0.85 * ease(Math.min(1, u / 0.55))));
@@ -882,8 +923,8 @@ export function thanksScene(mission) {
     heartBurstMarkup() +
     g(
       actor(mission.character, {
-        bandages: mission.id === "dino-bandage",
-        toys: mission.id === "octopus-toys",
+        bandages: hasBandages(mission),
+        toys: ["octopus-toys", "harbor-shell-gifts"].includes(mission.id),
       }),
       450,
       300,
